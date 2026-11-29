@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Datashaman\AgenticAdmin;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,9 +13,12 @@ use Illuminate\Validation\ValidationException;
 
 final class AdminController
 {
-    public function index(): View
+    public function index(Request $request, SavedViews $savedViews): View
     {
-        return view('agentic-admin::admin', ['workspace' => null]);
+        return view('agentic-admin::admin', [
+            'workspace' => null,
+            'savedViewSuggestion' => $savedViews->pending($request->user(), $request->old('suggestion')),
+        ]);
     }
 
     public function catalog(Catalog $catalog): JsonResponse
@@ -28,12 +32,82 @@ final class AdminController
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function submit(Request $request, Agent $agent, Catalog $catalog, Workspace $workspace, CapabilityProposals $proposals): Response
+    public function saveView(Request $request, SavedViews $savedViews): Response
     {
+        try {
+            $input = $request->validate([
+                'suggestion' => 'required|uuid',
+                'decision' => 'required|in:save,decline',
+                'name' => 'exclude_unless:decision,save|required|string|max:120',
+            ]);
+            $savedViews->respond($request->user(), $input['suggestion'], $input['name'] ?? null);
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo(route('agentic-admin.index'));
+        }
+
+        return response()->view('agentic-admin::admin', [
+            'workspace' => null,
+            'savedViewNotice' => $input['decision'] === 'save' ? 'Saved View created.' : 'Save suggestion declined.',
+        ]);
+    }
+
+    public function submit(
+        Request $request,
+        Agent $agent,
+        Catalog $catalog,
+        Workspace $workspace,
+        CapabilityProposals $proposals,
+        SavedViews $savedViews,
+    ): Response
+    {
+        $operator = $request->user();
+
         if (!$request->has('definition')) {
-            $input = $request->validate(['task' => 'required|string|max:2000']);
+            $input = $request->validate([
+                'task' => 'required|string|max:2000',
+                'saved_view' => 'sometimes|required|uuid|prohibits:fresh_view',
+                'fresh_view' => 'sometimes|in:1',
+            ]);
+            $task = $input['task'];
+            $taskKey = $savedViews->taskKey($task);
+            $viewTask = $savedViews->taskToken($operator, $taskKey);
+
+            if (!isset($input['fresh_view'])) {
+                $matches = $savedViews->matches($operator, $taskKey, $input['saved_view'] ?? null);
+                abort_if(isset($input['saved_view']) && $matches->isEmpty(), 404);
+
+                if ($matches->count() > 1) {
+                    return response()->view('agentic-admin::admin', [
+                        'workspace' => null,
+                        'savedViewMatches' => $matches,
+                        'savedViewTask' => $task,
+                    ]);
+                }
+
+                if ($saved = $matches->first()) {
+                    try {
+                        $data = $workspace->resolve($savedViews->definition($saved), $operator, null, 1);
+                    } catch (ValidationException|DecryptException|\JsonException $exception) {
+                        return response()->view('agentic-admin::admin', [
+                            'workspace' => null,
+                            'savedViewTask' => $task,
+                            'savedViewUnavailable' => $exception instanceof ValidationException
+                                ? $exception->getMessage()
+                                : 'Its stored definition is unavailable.',
+                        ]);
+                    }
+
+                    $data['viewTask'] = $viewTask;
+
+                    return response()->view('agentic-admin::admin', [
+                        'workspace' => $data,
+                        'savedViewName' => $saved->name,
+                    ]);
+                }
+            }
+
             $available = $catalog->describe();
-            $definition = $agent->compose($input['task'], $available);
+            $definition = $agent->compose($task, $available);
 
             if (array_key_exists('missing_capability', $definition)) {
                 $recorded = $proposals->record($definition['missing_capability'], $available);
@@ -54,8 +128,10 @@ final class AdminController
                 'page' => 'sometimes|integer|min:1|max:10000',
                 'go_to_page' => 'sometimes|integer|min:1|max:10000',
                 'apply_filters' => 'sometimes|in:1',
+                'view_task' => 'sometimes|required|string|max:2048',
             ]);
 
+            $viewTask = $input['view_task'] ?? null;
             $definition = json_decode($input['definition'], true, 32);
 
             if (!is_array($definition)) {
@@ -74,7 +150,8 @@ final class AdminController
         $applying = isset($input['apply_filters']);
         $page = $applying ? 1 : (int) ($input['go_to_page'] ?? $input['page'] ?? 1);
         $selection = $applying ? null : ($input['selected_record'] ?? null);
-        $data = $workspace->resolve($definition, $request->user(), $selection, $page);
+        $data = $workspace->resolve($definition, $operator, $selection, $page);
+        $data['viewTask'] = $viewTask;
 
         return response()->view('agentic-admin::admin', ['workspace' => $data], $data['selectionUnavailable'] ? 404 : 200);
     }

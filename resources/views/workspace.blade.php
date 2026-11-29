@@ -1,6 +1,9 @@
 <form method="post" action="{{ route('agentic-admin.index') }}">
     @csrf
-    <input type="hidden" name="definition" value="{{ json_encode($workspace['definition'], JSON_THROW_ON_ERROR) }}">
+    <input type="hidden" name="definition" value="{{ json_encode($workspace['definition'], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION) }}">
+    @isset($workspace['viewTask'])
+        <input type="hidden" name="view_task" value="{{ $workspace['viewTask'] }}">
+    @endisset
     <input type="hidden" name="page" value="{{ $workspace['page'] }}">
     @if ($workspace['selected'] !== null)
         <input type="hidden" name="action_target" value="{{ $workspace['selected'] }}">

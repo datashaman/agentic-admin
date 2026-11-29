@@ -14,10 +14,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use stdClass;
 
 final readonly class ActionController
 {
-    public function __construct(private Catalog $catalog) {}
+    public function __construct(private Catalog $catalog, private SavedViews $savedViews) {}
 
     public function requestAction(Request $request, Workspace $workspace): View
     {
@@ -27,6 +28,7 @@ final readonly class ActionController
             'action_target' => 'required|string|max:128',
             'request_action' => 'required|string|regex:/\A[0-9]{1,2}(?:\.[0-9]{1,2}){0,4}\z/',
             'arguments' => 'sometimes|array',
+            'view_task' => 'sometimes|required|string|max:2048',
         ]);
         $definition = json_decode($input['definition'], true, 32);
 
@@ -53,10 +55,16 @@ final readonly class ActionController
         $target = $this->authorizedTarget($action, $context['selected'], $operator, $arguments);
 
         if (!$action->needsConfirmation($operator, $target, $arguments)) {
-            return $this->completed($action, $operator, $target, $arguments);
+            return $this->completed($request, $action, $target, $arguments);
         }
 
         $action->authorizeConfirmer($operator, $target, $arguments);
+        $suggestion = $this->savedViews->snapshot(
+            $operator,
+            $input['view_task'] ?? null,
+            $context['definition'],
+            $this->catalog->query($definition['query'])->label,
+        );
         $id = (string) Str::uuid();
         DB::table('agentic_admin_invocations')->insert([
             'id' => $id,
@@ -65,6 +73,7 @@ final readonly class ActionController
             'resource' => $action->resource,
             'target' => (string) $target->getKey(),
             'arguments' => Crypt::encryptString(json_encode($arguments, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)),
+            'view_suggestion' => $suggestion,
         ]);
 
         $resource = $this->catalog->resource($action->resource);
@@ -100,10 +109,10 @@ final readonly class ActionController
         // Commit the claim before invoking the handler, which may have effects outside the database.
         abort_if(DB::transactionLevel() !== 0, 500, 'Confirm Actions outside a database transaction.');
         $claimed = DB::table('agentic_admin_invocations')->where('id', $invocation)->whereNull('consumed_at')
-            ->update(['consumed_at' => now()]);
+            ->update(['consumed_at' => now(), 'view_suggestion' => null]);
         abort_unless($claimed === 1, 409, 'This confirmation has already been used.');
 
-        return $this->completed($action, $operator, $target, $arguments);
+        return $this->completed($request, $action, $target, $arguments, $pending);
     }
 
     private function authorizedTarget(Action $action, string $key, Authenticatable $operator, array $arguments): Model
@@ -120,11 +129,21 @@ final readonly class ActionController
         return $target;
     }
 
-    private function completed(Action $action, Authenticatable $operator, Model $target, array $arguments): View
-    {
+    private function completed(
+        Request $request,
+        Action $action,
+        Model $target,
+        array $arguments,
+        ?stdClass $invocation = null,
+    ): View {
+        $message = ($action->handle)($request->user(), $target, $arguments);
+
         return view('agentic-admin::admin', [
             'workspace' => null,
-            'actionMessage' => ($action->handle)($operator, $target, $arguments),
+            'actionMessage' => $message,
+            'savedViewSuggestion' => $invocation === null
+                ? null
+                : $this->savedViews->offer($request->user(), $invocation->id, $invocation->view_suggestion),
         ]);
     }
 }

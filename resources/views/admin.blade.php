@@ -98,6 +98,18 @@
         @isset($actionMessage)
             <p class="notice" role="status">{{ $actionMessage }}</p>
         @endisset
+        @isset($savedViewNotice)
+            <p role="status">{{ $savedViewNotice }}</p>
+        @endisset
+        @isset($savedViewName)
+            <h2>{{ $savedViewName }}</h2>
+        @endisset
+        @isset($savedViewSuggestion)
+            @include('agentic-admin::saved-view-suggestion')
+        @endisset
+        @isset($savedViewTask)
+            @include('agentic-admin::saved-view-options')
+        @endisset
         @isset($confirmation)
             @include('agentic-admin::confirmation')
         @else
