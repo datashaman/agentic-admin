@@ -23,11 +23,14 @@ Set `OPENAI_API_KEY` in the example's `.env`, then run `php examples/review-queu
 
 The example sends the submitted task and catalog to OpenAI through the [Laravel AI SDK](https://laravel.com/docs/13.x/ai-sdk). Laravel queries and renders review records locally.
 
+Ask the agent to count reviews by status to record a proposal for that missing Query. Sign in as `developer@review.test` with the same demo password and open **Capability Proposals** to review it.
+
 ## Host app integration
 
 - Register `Datashaman\AgenticAdmin\AdminRoutes::register()` in your web routes. The routes use Laravel's web and authentication middleware. Add any host-specific admin access middleware on the enclosing route group.
-- Bind the package's `Agent` contract to your agent. It receives the task and catalog and returns a View definition.
+- Bind the package's `Agent` contract to your agent. It receives the task and catalog and returns a View definition or a `missing_capability` outcome.
 - Register a `Resource` and named `Query` with the `Catalog` in a service provider. The Resource defines record and field access. List columns for sorting only when their ordering is safe for every Operator who can see the record.
 - The authenticated `/agentic-admin/catalog` endpoint describes the available Queries and Components. The package supplies Stack, Table, and Record Detail Components. Host apps can register Blade Components and Bindings. Host Binding resolvers receive the currently authorized, projected data.
+- Register approved gap descriptions with `CapabilityProposals::register($kind, $name, $taskSummary, $enables)` using `query`, `action`, or `component` as the kind. Give the agent the gap keys from `candidates($catalog)` and have it return `['missing_capability' => '<gap key>']` when a gap matches. Use generic, record-free wording in each description. Define the `review-capability-proposals` Gate and run the app migrations to enable the developer queue.
 
 Run `composer test` to exercise the example through Laravel's admin routes with a deterministic agent.

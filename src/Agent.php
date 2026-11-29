@@ -8,7 +8,7 @@ interface Agent
 {
     /**
      * @param  array<string, mixed>  $catalog
-     * @return array<string, mixed>
+     * @return array<string, mixed> A View definition or a missing_capability outcome with a disclosed gap key.
      */
     public function compose(string $task, array $catalog): array;
 }

@@ -14,6 +14,8 @@ final class AdminRoutes
             Route::get('/', [AdminController::class, 'index'])->name('index');
             Route::post('/', [AdminController::class, 'submit'])->name('submit');
             Route::get('/catalog', [AdminController::class, 'catalog'])->name('catalog');
+            Route::get('/capability-proposals', [AdminController::class, 'proposals'])
+                ->middleware('can:review-capability-proposals')->name('capability-proposals');
         });
     }
 }

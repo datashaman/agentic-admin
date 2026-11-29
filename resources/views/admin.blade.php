@@ -73,6 +73,19 @@
 <body>
     <main>
         <h1>Agentic Admin</h1>
+        @hasSection('content')
+            @yield('content')
+        @else
+        @can('review-capability-proposals')
+            <p><a href="{{ route('agentic-admin.capability-proposals') }}">Capability Proposals</a></p>
+        @endcan
+        @isset($proposalRecorded)
+            @if ($proposalRecorded)
+                <p role="status">Capability Proposal recorded for developer review.</p>
+            @else
+                <p class="notice" role="alert">The agent could not record a Capability Proposal for this task.</p>
+            @endif
+        @endisset
         @if ($errors->any())
             <div class="notice" role="alert">
                 <ul>
@@ -90,6 +103,7 @@
         </form>
         @if ($workspace !== null)
             @include('agentic-admin::workspace')
+        @endif
         @endif
     </main>
 </body>

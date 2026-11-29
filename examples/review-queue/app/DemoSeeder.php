@@ -26,6 +26,13 @@ final class DemoSeeder extends Seeder
             'supervisor' => true,
         ]);
 
+        Operator::firstOrCreate(['email' => 'developer@review.test'], [
+            'name' => 'Example Developer',
+            'team' => 'Operations',
+            'password' => Hash::make('review-queue-demo'),
+            'can_review_capability_proposals' => true,
+        ]);
+
         foreach ([
             [$reviewer, 'Supplier onboarding', 'open', 'Verify the onboarding checklist.'],
             [$reviewer, 'Invoice discrepancy', 'open', 'Compare the invoice with the purchase order.'],

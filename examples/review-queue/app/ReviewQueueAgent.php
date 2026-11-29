@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ReviewQueue;
 
 use Datashaman\AgenticAdmin\Agent;
+use Datashaman\AgenticAdmin\CapabilityProposals;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -15,6 +16,8 @@ use function Laravel\Ai\agent;
 
 final class ReviewQueueAgent implements Agent
 {
+    public function __construct(private readonly CapabilityProposals $proposals) {}
+
     public function compose(string $task, array $catalog): array
     {
         if (blank(config('ai.providers.openai.key'))) {
@@ -22,6 +25,7 @@ final class ReviewQueueAgent implements Agent
         }
 
         $catalogJson = json_encode($catalog, JSON_THROW_ON_ERROR);
+        $gapsJson = json_encode($this->proposals->candidates($catalog), JSON_THROW_ON_ERROR);
         $instructions = <<<PROMPT
             Compose an admin View for the Operator's review task. Use only the registered capabilities below.
             Return a JSON object with one "definition" string containing the View as JSON.
@@ -31,6 +35,11 @@ final class ReviewQueueAgent implements Agent
             {"query":"review-queue","inputs":{"status":"open"},"sort":{"field":"title","direction":"asc"},"components":[{"type":"table","props":{"title":"Review queue","rows":{"bind":"query.records"}}},{"type":"detail","props":{"record":{"bind":"context.selectedRecord"}}}]}
             Component children belong in a "children" array where the catalog allows it.
             Catalog: {$catalogJson}
+
+            If the task is blocked by a missing capability that matches a gap below, the "definition"
+            string may instead contain {"missing_capability":"<exact gap key>"} as its entire JSON value.
+            Choose a gap only if its description matches the task. Supply only the gap key in that outcome.
+            Gaps: {$gapsJson}
             PROMPT;
 
         try {
@@ -46,7 +55,7 @@ final class ReviewQueueAgent implements Agent
         $definition = is_string($json) && strlen($json) <= 32768 ? json_decode($json, true, 32) : null;
 
         if (!is_array($definition)) {
-            throw ValidationException::withMessages(['task' => 'The agent did not return a View. Try describing the task again.']);
+            throw ValidationException::withMessages(['task' => 'The agent did not return a valid result. Try describing the task again.']);
         }
 
         return $definition;
