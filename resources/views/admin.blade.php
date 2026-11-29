@@ -80,11 +80,15 @@
             <p><a href="{{ route('agentic-admin.capability-proposals') }}">Capability Proposals</a></p>
         @endcan
         @isset($proposalRecorded)
-            @if ($proposalRecorded)
-                <p role="status">Capability Proposal recorded for developer review.</p>
-            @else
-                <p class="notice" role="alert">The agent could not record a Capability Proposal for this task.</p>
-            @endif
+            <p role="status">Capability Proposal recorded for developer review.</p>
+        @endisset
+        @isset($unsupportedTaskReason)
+            <p class="notice" role="alert">
+                {{ $unsupportedTaskReason }}
+                @isset($alternativeQueryLabel)
+                    Try asking to see {{ $alternativeQueryLabel }}.
+                @endisset
+            </p>
         @endisset
         @if ($errors->any())
             <div class="notice" role="alert">

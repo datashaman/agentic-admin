@@ -112,13 +112,19 @@ final class AdminController
             $available = $catalog->describe();
             $definition = $agent->compose($task, $available);
 
+            if (array_key_exists('unsupported_task', $definition)) {
+                return $this->unsupportedTask($available, $definition);
+            }
+
             if (array_key_exists('missing_capability', $definition)) {
-                $recorded = $proposals->record($definition['missing_capability'], $available);
+                if (!$proposals->record($definition['missing_capability'], $available)) {
+                    return $this->unsupportedTask($available);
+                }
 
                 return response()->view('agentic-admin::admin', [
                     'workspace' => null,
-                    'proposalRecorded' => $recorded,
-                ], $recorded ? 200 : 422);
+                    'proposalRecorded' => true,
+                ]);
             }
         } else {
             $input = $request->validate([
@@ -157,5 +163,20 @@ final class AdminController
         $data['viewTask'] = $viewTask;
 
         return response()->view('agentic-admin::admin', ['workspace' => $data], $data['selectionUnavailable'] ? 404 : 200);
+    }
+
+    private function unsupportedTask(array $catalog, array $outcome = []): Response
+    {
+        $reason = $outcome['unsupported_task'] ?? null;
+        $reason = is_string($reason) ? trim($reason) : '';
+        $query = $outcome['alternative_query'] ?? null;
+
+        return response()->view('agentic-admin::admin', [
+            'workspace' => null,
+            'unsupportedTaskReason' => $reason !== '' && mb_strlen($reason) <= 240
+                ? $reason
+                : 'This admin can’t complete the requested task with its current capabilities.',
+            'alternativeQueryLabel' => is_string($query) ? ($catalog['queries'][$query]['label'] ?? null) : null,
+        ], 422);
     }
 }

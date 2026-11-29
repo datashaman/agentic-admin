@@ -40,6 +40,13 @@ final class ReviewQueueAgent implements Agent
             string may instead contain {"missing_capability":"<exact gap key>"} as its entire JSON value.
             Choose a gap only if its description matches the task. Supply only the gap key in that outcome.
             Gaps: {$gapsJson}
+
+            If the task cannot be completed with the catalog and no listed gap matches, return an
+            unsupported-task outcome instead of a View or a gap key. Explain what is unavailable in
+            one plain-text sentence, up to 240 characters. Do not copy record values or task text.
+            You may include an "alternative_query" with the exact key of a relevant registered Query.
+            Example unsupported task:
+            {"unsupported_task":"CSV export is unavailable in this admin.","alternative_query":"review-queue"}
             PROMPT;
 
         try {

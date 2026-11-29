@@ -107,6 +107,7 @@ final class CapabilityProposalTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('definition');
         for ($attempt = 0; $attempt < 3; $attempt++) {
             $this->post('/agentic-admin', ['task' => 'Find a missing capability'])->assertUnprocessable()
+                ->assertSee('This admin can’t complete the requested task with its current capabilities.')
                 ->assertDontSee('private-record-value');
         }
         $this->assertDatabaseEmpty('capability_proposals');
@@ -119,6 +120,48 @@ final class CapabilityProposalTest extends TestCase
         $this->getJson('/agentic-admin/catalog')->assertOk()
             ->assertJsonMissingPath('actions.assign-review')
             ->assertJsonMissingPath('components.review-timeline');
+    }
+
+    public function test_an_unsupported_task_explains_the_limitation_and_points_to_a_registered_query(): void
+    {
+        $this->fakeOutcomes([
+            'unsupported_task' => 'CSV export is unavailable in this admin.',
+            'alternative_query' => 'review-queue',
+        ]);
+
+        $this->actingAs($this->operator('operator@review.test'))
+            ->post('/agentic-admin', ['task' => 'Export my review queue to CSV'])
+            ->assertUnprocessable()
+            ->assertSee('CSV export is unavailable in this admin.')
+            ->assertSee('Try asking to see Review queue.')
+            ->assertSee('Describe a task')
+            ->assertDontSee('name="definition"', false);
+        $this->assertDatabaseEmpty('capability_proposals');
+    }
+
+    public function test_unregistered_alternatives_are_hidden_and_unsupported_messages_are_plain_text(): void
+    {
+        $this->fakeOutcomes([
+            'unsupported_task' => '<strong>CSV export is unavailable.</strong>',
+            'alternative_query' => 'invented-export-query',
+        ], [
+            'unsupported_task' => ['message' => 'Invalid shape'],
+            'alternative_query' => ['review-queue'],
+        ]);
+
+        $this->actingAs($this->operator('operator@review.test'));
+        $this->post('/agentic-admin', ['task' => 'Export my review queue to CSV'])
+            ->assertUnprocessable()
+            ->assertSee('<strong>CSV export is unavailable.</strong>')
+            ->assertDontSee('<strong>CSV export is unavailable.</strong>', false)
+            ->assertDontSee('invented-export-query')
+            ->assertDontSee('Try asking to see');
+        $this->post('/agentic-admin', ['task' => 'Export my review queue to CSV'])
+            ->assertUnprocessable()
+            ->assertSee('This admin can’t complete the requested task with its current capabilities.')
+            ->assertDontSee('Invalid shape')
+            ->assertDontSee('Try asking to see');
+        $this->assertDatabaseEmpty('capability_proposals');
     }
 
     private function operator(string $email): Operator
