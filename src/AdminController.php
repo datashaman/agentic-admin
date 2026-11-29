@@ -110,6 +110,10 @@ final class AdminController
             }
 
             $available = $catalog->describe();
+            $brief = config('agentic-admin.application_brief');
+            if (is_string($brief) && filled($brief)) {
+                $available['application_brief'] = $brief;
+            }
             $definition = $agent->compose($task, $available);
 
             if (array_key_exists('unsupported_task', $definition)) {
