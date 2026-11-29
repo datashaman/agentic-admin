@@ -102,6 +102,9 @@ final class AdminController
                     return response()->view('agentic-admin::admin', [
                         'workspace' => $data,
                         'savedViewName' => $saved->name,
+                        'savedViewShare' => $savedViews->allowsDisclosure('share-saved-view', $operator, $saved, $data['definition'])
+                            ? route('agentic-admin.saved-views.share', $saved->id)
+                            : null,
                     ]);
                 }
             }

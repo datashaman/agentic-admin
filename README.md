@@ -25,6 +25,8 @@ The example sends the submitted task and catalog to OpenAI through the [Laravel 
 
 After confirming an Action, accept or decline the suggestion to save its View. Ask for the same task in a fresh session to reopen your private Saved View with current data and an empty record selection. When multiple Views match, choose one or compose a fresh View.
 
+In the example, sign in as the supervisor, save a generic View as **Review queue**, then repeat the task and select **Share View**. Copy the link and open it while signed in as an Operations Operator to see their own authorized results.
+
 Ask the agent to count reviews by status to record a proposal for that missing Query. Sign in as `developer@review.test` with the same demo password and open **Capability Proposals** to review it.
 
 ## Host app integration
@@ -36,5 +38,7 @@ Ask the agent to count reviews by status to record a proposal for that missing Q
 - Associate a Blade Component with an Action using the Component's `action` parameter. In the View form, submit the `$componentPath` as `request_action` to `route('agentic-admin.actions.request')` and use `arguments[{{ $componentPath }}][name]` for the Action's inputs. The package resolves the selected record and Action from the validated View and the host's Component registration.
 - The authenticated `/agentic-admin/catalog` endpoint describes the available Queries and Components. The package supplies Stack, Table, and Record Detail Components. Host apps can register Blade Components and Bindings. Host Binding resolvers receive the currently authorized, projected data.
 - Register approved gap descriptions with `CapabilityProposals::register($kind, $name, $taskSummary, $enables)` using `query`, `action`, or `component` as the kind. Give the agent the gap keys from `candidates($catalog)` and have it return `['missing_capability' => '<gap key>']` when a gap matches. Use generic, record-free wording in each description. Define the `review-capability-proposals` Gate and run the app migrations to enable the developer queue.
+- Enable Saved View sharing by defining the `share-saved-view` and `open-shared-saved-view` Gates. The Gates receive the current Operator and an array with the View's `id`, hashed `owner`, and `name`. Configure `SavedViews::authorizeDisclosureUsing()` in the host service provider with a callback accepting the Operator, that metadata array, and the stored definition. Approve the name, literal Component inputs at every depth, and Query filter values for that Operator. The callback runs on both link creation and every open, including when no records match. Prefer an allowlist of safe values and resolve record-derived values through Bindings.
+- Saved View ownership uses the authenticated account's model class and ID by default. Apps can configure `SavedViews::identifyOperatorsUsing()` with a callback returning a stable, unique key for each Operator in their ownership scope. Configure this before saving Views. A change to the identity scheme requires migrating existing ownership keys.
 
 Run `composer test` to exercise the example through Laravel's admin routes with a deterministic agent.
