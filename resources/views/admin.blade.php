@@ -94,10 +94,10 @@
                 <input id="task" name="task" value="{{ is_string(old('task')) ? old('task') : '' }}" required maxlength="2000">
                 <button type="submit">Ask agent</button>
             </form>
-            @if ($workspace !== null)
-                @include('agentic-admin::workspace')
-            @endif
         @endisset
+        @if ($workspace !== null)
+            @include('agentic-admin::workspace')
+        @endif
     </main>
 </body>
 </html>

@@ -23,7 +23,8 @@ final class ReviewQueueServiceProvider extends ServiceProvider
 
     public function boot(Catalog $catalog): void
     {
-        $fields = ['title' => 'Review', 'status' => 'Status', 'summary' => 'Summary', 'resolution' => 'Resolution', 'internal_note' => 'Internal note'];
+        $fields = ['title' => 'Review', 'status' => 'Status', 'summary' => 'Summary', 'internal_note' => 'Internal note'];
+        $fields['resolution'] = 'Resolution';
 
         $catalog->registerResource('reviews', new Resource(
             Review::class,
