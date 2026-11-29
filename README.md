@@ -3,3 +3,31 @@
 # agentic-admin
 
 Created in [T3 Code](https://t3.codes).
+
+Agentic Admin is an AI-managed admin layer for Laravel. An Operator describes a task, the agent composes a declarative View, and Laravel renders registered Components over authorized Query results.
+
+## Run the example
+
+Use PHP 8.3 or newer, Composer, and the PDO SQLite extension. Run these commands from the repository root.
+
+```sh
+composer install
+cp examples/review-queue/.env.example examples/review-queue/.env
+touch examples/review-queue/database/database.sqlite
+php examples/review-queue/artisan key:generate
+php examples/review-queue/artisan migrate
+php examples/review-queue/artisan db:seed --class='ReviewQueue\DemoSeeder'
+```
+
+Set `OPENAI_API_KEY` in the example's `.env`, then run `php examples/review-queue/artisan serve --host=127.0.0.1`. The local demo uses seeded credentials. Sign in as `operator@review.test` with `review-queue-demo`, then ask the agent to show your open reviews. Filter or sort the results and select a record to inspect it. `supervisor@review.test` uses the same demo password and can see additional records and fields.
+
+The example sends the submitted task and catalog to OpenAI through the [Laravel AI SDK](https://laravel.com/docs/13.x/ai-sdk). Laravel queries and renders review records locally.
+
+## Host app integration
+
+- Register `Datashaman\AgenticAdmin\AdminRoutes::register()` in your web routes. The routes use Laravel's web and authentication middleware. Add any host-specific admin access middleware on the enclosing route group.
+- Bind the package's `Agent` contract to your agent. It receives the task and catalog and returns a View definition.
+- Register a `Resource` and named `Query` with the `Catalog` in a service provider. The Resource defines record and field access. List columns for sorting only when their ordering is safe for every Operator who can see the record.
+- The authenticated `/agentic-admin/catalog` endpoint describes the available Queries and Components. The package supplies Stack, Table, and Record Detail Components. Host apps can register Blade Components and Bindings. Host Binding resolvers receive the currently authorized, projected data.
+
+Run `composer test` to exercise the example through Laravel's admin routes with a deterministic agent.

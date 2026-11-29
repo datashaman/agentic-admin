@@ -1,0 +1,30 @@
+{
+    "name": "datashaman/agentic-admin",
+    "description": "An AI-managed admin layer for Laravel",
+    "type": "library",
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^13.0"
+    },
+    "require-dev": {
+        "laravel/ai": "^0.7",
+        "phpunit/phpunit": "^12.0"
+    },
+    "autoload": {
+        "psr-4": {"Datashaman\\AgenticAdmin\\": "src/"}
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ReviewQueue\\": "examples/review-queue/app/",
+            "Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": ["Datashaman\\AgenticAdmin\\AgenticAdminServiceProvider"]
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

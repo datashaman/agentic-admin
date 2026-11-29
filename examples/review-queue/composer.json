@@ -1,0 +1,14 @@
+{
+    "name": "datashaman/agentic-admin-review-queue",
+    "description": "Example Laravel app for the Agentic Admin package",
+    "type": "project",
+    "repositories": [{"type": "path", "url": "../.."}],
+    "require": {
+        "php": "^8.3",
+        "datashaman/agentic-admin": "@dev",
+        "laravel/ai": "^0.7"
+    },
+    "autoload": {
+        "psr-4": {"ReviewQueue\\": "app/"}
+    }
+}
