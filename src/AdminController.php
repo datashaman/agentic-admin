@@ -28,10 +28,20 @@ final class AdminController
         return response()->json($catalog->describe());
     }
 
-    public function proposals(CapabilityProposals $proposals): Response
+    public function proposals(CapabilityProposals $proposals, Catalog $catalog): Response
     {
-        return response()->view('agentic-admin::capability-proposals', ['proposals' => $proposals->recent()])
-            ->header('Cache-Control', 'no-store, private');
+        return response()->view('agentic-admin::capability-proposals', [
+            'proposals' => $proposals->recent($catalog->describe()),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function dismissProposal(string $proposal, CapabilityProposals $proposals): RedirectResponse
+    {
+        $id = filter_var($proposal, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($id === false, 404);
+        $proposals->dismiss($id);
+
+        return redirect()->route('agentic-admin.capability-proposals');
     }
 
     public function saveView(Request $request, SavedViews $savedViews): Response
