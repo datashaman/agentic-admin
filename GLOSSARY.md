@@ -1,6 +1,6 @@
 # Agentic Admin
 
-An admin layer for Laravel apps that clients (AI agents or people) drive by sending data. The app's developers write everything the admin is able to do as code. Clients only choose among those abilities and fill in values.
+An AI-managed admin layer for Laravel apps that grows through use. Developers define its capabilities in Code, and agents and people use those capabilities by supplying validated Data.
 
 ## Language
 
@@ -17,6 +17,9 @@ _Avoid_: Code, script, generated code
 **Client**:
 Whatever sends Data to the admin: an AI agent, a UI, or a person.
 _Avoid_: Agent (too narrow), user
+
+**Operator**:
+A person who directs the agent's admin work. When an Operator starts a task, the app uses their current permissions to resolve records and authorize Actions.
 
 ### Primitives
 
@@ -49,8 +52,13 @@ The machine-readable description of the Components available to a client, includ
 A reference from a Component input to a value in the View's data, such as a field in a Query result or the selected record in Context. The app resolves those values under the caller's current permissions.
 
 **Saved View**:
-A named View definition whose ownership and sharing rules are configured by the app. An authorized recipient opens a shared View under their own current permissions.
+A named View definition that preserves the layout, Queries, filter values, and sort order. It is private by default, the app configures ownership and sharing, and each authorized recipient opens it under their current permissions.
 
 **Context**:
 The active View, its applied Queries and input values, and the selected record. The client sends it, and code resolves it under the caller's current permissions, including checking the selected record against the Resource's visibility rules.
 _Avoid_: Session, state
+
+### Growth
+
+**Capability Proposal**:
+A request for developer review that records the task, the missing Query, Action, or Component, and what it would enable. The agent can submit the request when it finds the gap, and the capability becomes available when a developer ships it in Code.
