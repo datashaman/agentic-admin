@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ReviewQueue;
+
+use Datashaman\AgenticAdmin\Agent;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Exceptions\AiException;
+
+use function Laravel\Ai\agent;
+
+final class ReviewQueueAgent implements Agent
+{
+    public function compose(string $task, array $catalog): array
+    {
+        if (blank(config('ai.providers.openai.key'))) {
+            throw ValidationException::withMessages(['task' => 'Set OPENAI_API_KEY in the example app to ask the agent.']);
+        }
+
+        $catalogJson = json_encode($catalog, JSON_THROW_ON_ERROR);
+        $instructions = <<<PROMPT
+            Compose an admin View for the Operator's review task. Use only the registered capabilities below.
+            Return a JSON object with one "definition" string containing the View as JSON.
+            The View has "query", "inputs", optional "sort", and "components".
+            Use catalog names and input values. Keep View labels generic and put records in Bindings.
+            Example definition:
+            {"query":"review-queue","inputs":{"status":"open"},"sort":{"field":"title","direction":"asc"},"components":[{"type":"table","props":{"title":"Review queue","rows":{"bind":"query.records"}}},{"type":"detail","props":{"record":{"bind":"context.selectedRecord"}}}]}
+            Component children belong in a "children" array where the catalog allows it.
+            Catalog: {$catalogJson}
+            PROMPT;
+
+        try {
+            $response = agent(
+                instructions: $instructions,
+                schema: fn (JsonSchema $schema): array => ['definition' => $schema->string()->required()],
+            )->prompt($task, provider: 'openai');
+        } catch (AiException|ConnectionException|RequestException) {
+            throw ValidationException::withMessages(['task' => 'The agent is unavailable. Try again in a moment.']);
+        }
+
+        $json = $response['definition'] ?? null;
+        $definition = is_string($json) && strlen($json) <= 32768 ? json_decode($json, true, 32) : null;
+
+        if (!is_array($definition)) {
+            throw ValidationException::withMessages(['task' => 'The agent did not return a View. Try describing the task again.']);
+        }
+
+        return $definition;
+    }
+}
