@@ -11,6 +11,7 @@ use Datashaman\AgenticAdmin\Catalog;
 use Datashaman\AgenticAdmin\Component;
 use Datashaman\AgenticAdmin\Query;
 use Datashaman\AgenticAdmin\Resource;
+use Datashaman\AgenticAdmin\SavedViews;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -46,10 +47,20 @@ final class ReviewQueueServiceProvider extends ServiceProvider
         );
     }
 
-    public function boot(Catalog $catalog): void
+    public function boot(Catalog $catalog, SavedViews $savedViews): void
     {
         Gate::define('review-capability-proposals', static fn (Authenticatable $user): bool =>
             $user instanceof Operator && $user->can_review_capability_proposals
+        );
+        Gate::define('share-saved-view', static fn (Operator $operator): bool => $operator->supervisor === true);
+        Gate::define('open-shared-saved-view', static fn (Operator $operator): bool => $operator->team === 'Operations');
+        $savedViews->authorizeDisclosureUsing(static fn (Operator $operator, array $view, array $definition): bool =>
+            $view['name'] === 'Review queue'
+            && $definition['query'] === 'review-queue'
+            && array_diff_key($definition['inputs'], ['status' => true, 'team' => true]) === []
+            && in_array($definition['inputs']['status'] ?? null, [null, 'open', 'closed'], true)
+            && in_array($definition['inputs']['team'] ?? null, [null, 'Operations', 'Compliance'], true)
+            && self::shareableComponents($definition['components'])
         );
         $this->registerProposalDisclosures($this->app->make(CapabilityProposals::class));
 
@@ -113,5 +124,22 @@ final class ReviewQueueServiceProvider extends ServiceProvider
                 }
             },
         ));
+    }
+
+    private static function shareableComponents(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            foreach ($node['props'] ?? [] as $name => $value) {
+                if (!is_array($value) && ($name !== 'title' || !in_array($value, ['Review queue', 'Record detail'], true))) {
+                    return false;
+                }
+            }
+
+            if (!self::shareableComponents($node['children'] ?? [])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

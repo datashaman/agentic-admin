@@ -7,10 +7,14 @@ namespace Tests;
 use Datashaman\AgenticAdmin\Action;
 use Datashaman\AgenticAdmin\Agent;
 use Datashaman\AgenticAdmin\Catalog;
+use Datashaman\AgenticAdmin\Query;
+use Datashaman\AgenticAdmin\SavedViews;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
 use ReviewQueue\Operator;
 use ReviewQueue\Review;
@@ -263,6 +267,105 @@ final class ReviewActionTest extends TestCase
         $this->review($operator, 'Available review');
         $this->post('/agentic-admin', ['task' => $task, 'fresh_view' => '1'])
             ->assertOk()->assertSee('Available review')->assertDontSee('This Saved View cannot open');
+    }
+
+    public function test_a_shared_view_uses_the_recipients_current_record_and_field_permissions(): void
+    {
+        $owner = $this->operator('owner@review.test');
+        $owner->update(['supervisor' => true]);
+        $recipient = $this->operator('recipient@review.test');
+        $review = $this->review($owner);
+        $this->review($owner, 'Owner-only review');
+        $recipientReview = $this->review($recipient, 'Recipient review');
+        $this->useView($this->definition());
+        $this->app->make(SavedViews::class)->identifyOperatorsUsing(
+            static fn (Operator $operator): string => $operator->team.':'.$operator->getKey(),
+        );
+
+        $offer = $this->saveOffer($owner, $review, 'Show open reviews');
+        $id = $this->formValue($offer, 'suggestion');
+        $this->acceptOffer($offer, 'Review queue');
+        $share = '/agentic-admin/saved-views/'.$id.'/share';
+        $this->actingAs($recipient)->get('/agentic-admin/saved-views/'.$id)->assertForbidden();
+        $this->actingAs($recipient)->post($share)->assertNotFound();
+        $this->actingAs($owner)->post('/agentic-admin', ['task' => 'Show open reviews'])
+            ->assertOk()->assertSee('Share View');
+        $link = $this->formValue($this->post($share)->assertOk(), 'shared_url');
+        $owner->update(['team' => 'Compliance']);
+        $this->actingAs($owner->fresh())->post($share)->assertNotFound();
+
+        $opened = $this->actingAs($recipient)->get($link)->assertOk()
+            ->assertSee('Review queue')->assertSee($recipientReview->title)
+            ->assertSee('Select a record to inspect it.')
+            ->assertDontSee('Owner-only review')->assertDontSee('Protected note')
+            ->assertDontSee('Share View');
+        $this->post('/agentic-admin', [
+            'definition' => $this->formValue($opened, 'definition'),
+            'selected_record' => (string) $recipientReview->getKey(),
+        ])->assertOk()->assertSee('Check the invoice total')->assertDontSee('Protected note');
+
+        $recipient->update(['team' => 'Compliance']);
+        $this->actingAs($recipient->fresh())->get($link)->assertNotFound()
+            ->assertDontSee('Review queue')->assertDontSee($recipientReview->title);
+
+        $recipient->update(['team' => 'Operations']);
+        $this->app->instance(Catalog::class, new Catalog());
+        $this->actingAs($recipient->fresh())->get($link)->assertOk()
+            ->assertSee('This Saved View cannot open')->assertSee('Describe a task')
+            ->assertDontSee('name="definition"', false);
+        $owner->update(['team' => 'Operations']);
+        $this->actingAs($owner->fresh())->post($share)->assertUnprocessable()->assertDontSee('Share link');
+    }
+
+    public function test_sharing_checks_saved_literals_and_filters_even_when_no_rows_match(): void
+    {
+        $owner = $this->operator('owner@review.test');
+        $owner->update(['supervisor' => true]);
+        $recipient = $this->operator('recipient@review.test');
+        $literal = 'Confidential case title';
+        $filter = 'Restricted incident reference';
+        $query = $this->app->make(Catalog::class)->query('review-queue');
+        $this->app->make(Catalog::class)->registerQuery('reference-queue', new Query(
+            $query->resource,
+            $query->label,
+            $query->filters + ['reference' => ['label' => 'Reference', 'rules' => ['string']]],
+            static function (Builder $records, array $inputs) use ($query): void {
+                ($query->apply)($records, $inputs);
+                $records->where('internal_note', $inputs['reference']);
+            },
+        ));
+        Gate::before(static fn (Operator $operator): bool => true);
+
+        $literalDefinition = $this->definition();
+        $detail = $literalDefinition['components'][1];
+        $detail['props']['title'] = $literal;
+        $literalDefinition['components'][2]['children'][] = $detail;
+        $filterDefinition = $this->definition();
+        $filterDefinition['query'] = 'reference-queue';
+        $filterDefinition['inputs']['reference'] = $filter;
+        $restrictedViews = [];
+        foreach ([[$literalDefinition, $literal], [$filterDefinition, $filter]] as [$definition, $restricted]) {
+            $this->useView($definition);
+            $task = $definition['query'].' for '.$restricted;
+            $review = $this->review($owner);
+            $review->update(['internal_note' => $filter]);
+            $offer = $this->saveOffer($owner, $review, $task);
+            $share = '/agentic-admin/saved-views/'.$this->formValue($offer, 'suggestion').'/share';
+            $this->acceptOffer($offer, 'Review queue');
+            $this->post('/agentic-admin', ['task' => $task])->assertOk()->assertSee('No records match these filters.');
+            $this->post($share)->assertForbidden()->assertDontSee($restricted);
+            $restrictedViews[$share] = $restricted;
+        }
+
+        $this->app->make(SavedViews::class)->authorizeDisclosureUsing(
+            static fn (Operator $operator, array $view, array $definition): bool => $operator->supervisor
+                || (!isset($definition['inputs']['reference']) && !isset($definition['components'][2]['children'][1]['props']['title'])),
+        );
+        foreach ($restrictedViews as $share => $restricted) {
+            $link = $this->formValue($this->actingAs($owner)->post($share)->assertOk(), 'shared_url');
+            $this->actingAs($recipient)->get($link)->assertNotFound()
+                ->assertDontSee($restricted)->assertDontSee('name="definition"', false);
+        }
     }
 
     public function test_an_action_request_requires_a_supported_component_visible_target_and_valid_arguments(): void

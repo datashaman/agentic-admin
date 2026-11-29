@@ -104,12 +104,21 @@
         @isset($savedViewName)
             <h2>{{ $savedViewName }}</h2>
         @endisset
+        @isset($savedViewShare)
+            <form method="post" action="{{ $savedViewShare }}">
+                @csrf
+                <button type="submit" class="secondary">Share View</button>
+            </form>
+        @endisset
+        @isset($savedViewLink)
+            <p><label>Share link <input name="shared_url" value="{{ $savedViewLink }}" readonly></label></p>
+        @endisset
         @isset($savedViewSuggestion)
             @include('agentic-admin::saved-view-suggestion')
         @endisset
-        @isset($savedViewTask)
+        @if (isset($savedViewTask) || isset($savedViewUnavailable))
             @include('agentic-admin::saved-view-options')
-        @endisset
+        @endif
         @isset($confirmation)
             @include('agentic-admin::confirmation')
         @else

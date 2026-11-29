@@ -12,6 +12,7 @@ final class AgenticAdminServiceProvider extends ServiceProvider
     {
         $this->app->singleton(Catalog::class);
         $this->app->singleton(CapabilityProposals::class);
+        $this->app->singleton(SavedViews::class);
     }
 
     public function boot(): void

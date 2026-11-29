@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Datashaman\AgenticAdmin;
 
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
@@ -11,12 +12,31 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use stdClass;
 
 final class SavedViews
 {
+    /** @var (Closure(Authenticatable): string)|null */
+    private ?Closure $identifyOperator = null;
+
+    /** @var (Closure(Authenticatable, array, array): bool)|null */
+    private ?Closure $authorizeDisclosure = null;
+
+    /** @param  Closure(Authenticatable): string  $identify */
+    public function identifyOperatorsUsing(Closure $identify): void
+    {
+        $this->identifyOperator = $identify;
+    }
+
+    /** @param  Closure(Authenticatable, array{id: string, owner: string, name: string}, array): bool  $authorize */
+    public function authorizeDisclosureUsing(Closure $authorize): void
+    {
+        $this->authorizeDisclosure = $authorize;
+    }
+
     public function taskKey(string $task): string
     {
         // shortcut: reuse an exact normalized task, add semantic matching if operators need paraphrases.
@@ -36,7 +56,32 @@ final class SavedViews
             $query->where('id', $id);
         }
 
-        return $query->get(['id', 'name', 'definition']);
+        return $query->get(['id', 'operator', 'name', 'definition']);
+    }
+
+    public function find(string $id): stdClass
+    {
+        $saved = DB::table('agentic_admin_saved_views')->where('id', $id)->first();
+        abort_if($saved === null, 404);
+
+        return $saved;
+    }
+
+    public function owns(Authenticatable $operator, stdClass $saved): bool
+    {
+        return $saved->operator === $this->operatorKey($operator);
+    }
+
+    public function allowsDisclosure(string $ability, Authenticatable $operator, stdClass $saved, array $definition): bool
+    {
+        $gates = Gate::forUser($operator);
+        $view = ['id' => $saved->id, 'owner' => $saved->operator, 'name' => $saved->name];
+
+        // A global Gate override must not waive content disclosure checks.
+        return $this->authorizeDisclosure !== null
+            && $gates->has($ability)
+            && $gates->allows($ability, [$view])
+            && ($this->authorizeDisclosure)($operator, $view, $definition);
     }
 
     public function taskToken(Authenticatable $operator, string $taskKey): string
@@ -147,6 +192,10 @@ final class SavedViews
 
     private function operatorKey(Authenticatable $operator): string
     {
-        return hash('sha256', $operator::class.':'.$operator->getAuthIdentifier());
+        $identity = $this->identifyOperator === null
+            ? $operator::class.':'.$operator->getAuthIdentifier()
+            : ($this->identifyOperator)($operator);
+
+        return hash('sha256', $identity);
     }
 }

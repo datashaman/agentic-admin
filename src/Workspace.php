@@ -15,7 +15,7 @@ final readonly class Workspace
     public function __construct(private Catalog $catalog) {}
 
     /** @return array<string, mixed> */
-    public function resolve(array $definition, Authenticatable $operator, ?string $selected, int $page): array
+    public function validateDefinition(array $definition): array
     {
         Validator::validate(['definition' => $definition], [
             'definition' => 'required|array:query,inputs,sort,components',
@@ -27,8 +27,7 @@ final readonly class Workspace
 
         $query = $this->catalog->query($definition['query']);
         $resource = $this->catalog->resource($query->resource);
-        $inputs = $this->validateInputs($definition['inputs'], $query);
-        $definition['inputs'] = $inputs;
+        $definition['inputs'] = $this->validateInputs($definition['inputs'], $query);
         $sort = $definition['sort'] ?? null;
 
         if ($sort !== null) {
@@ -41,10 +40,21 @@ final readonly class Workspace
         $componentCount = 0;
         $this->validateComponents($definition['components'], $componentCount);
 
+        return $definition;
+    }
+
+    /** @return array<string, mixed> */
+    public function resolve(array $definition, Authenticatable $operator, ?string $selected, int $page): array
+    {
+        $definition = $this->validateDefinition($definition);
+        $query = $this->catalog->query($definition['query']);
+        $resource = $this->catalog->resource($query->resource);
+        $sort = $definition['sort'] ?? null;
+
         $model = $resource->model;
         $visible = $resource->visibleTo($operator);
         $matching = $model::query();
-        ($query->apply)($matching, $inputs);
+        ($query->apply)($matching, $definition['inputs']);
 
         $key = $visible->getModel()->getQualifiedKeyName();
 
