@@ -14,6 +14,9 @@ final class AdminRoutes
             Route::get('/', [AdminController::class, 'index'])->name('index');
             Route::post('/', [AdminController::class, 'submit'])->name('submit');
             Route::get('/catalog', [AdminController::class, 'catalog'])->name('catalog');
+            Route::post('/actions', [ActionController::class, 'requestAction'])->name('actions.request');
+            Route::post('/actions/{invocation}/confirm', [ActionController::class, 'confirm'])
+                ->whereUuid('invocation')->middleware('signed')->name('actions.confirm');
         });
     }
 }

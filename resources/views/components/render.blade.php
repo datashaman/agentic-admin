@@ -1,3 +1,3 @@
 @foreach ($nodes as $node)
-    @include($node['template'], ['props' => $node['props'], 'children' => $node['children']])
+    @include($node['template'], ['props' => $node['props'], 'children' => $node['children'], 'componentPath' => $node['path']])
 @endforeach

@@ -2,6 +2,9 @@
     @csrf
     <input type="hidden" name="definition" value="{{ json_encode($workspace['definition'], JSON_THROW_ON_ERROR) }}">
     <input type="hidden" name="page" value="{{ $workspace['page'] }}">
+    @if ($workspace['selected'] !== null)
+        <input type="hidden" name="action_target" value="{{ $workspace['selected'] }}">
+    @endif
     @if ($workspace['selectionUnavailable'])
         <p class="notice" role="alert">That record is no longer in these results. Select a record from the updated list.</p>
     @endif

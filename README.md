@@ -19,7 +19,7 @@ php examples/review-queue/artisan migrate
 php examples/review-queue/artisan db:seed --class='ReviewQueue\DemoSeeder'
 ```
 
-Set `OPENAI_API_KEY` in the example's `.env`, then run `php examples/review-queue/artisan serve --host=127.0.0.1`. The local demo uses seeded credentials. Sign in as `operator@review.test` with `review-queue-demo`, then ask the agent to show your open reviews. Filter or sort the results and select a record to inspect it. `supervisor@review.test` uses the same demo password and can see additional records and fields.
+Set `OPENAI_API_KEY` in the example's `.env`, then run `php examples/review-queue/artisan serve --host=127.0.0.1`. The local demo uses seeded credentials. Sign in as `operator@review.test` with `review-queue-demo`, then ask the agent to show your open reviews. Select a record to inspect it, choose a resolution, and request **Close review**. The confirmation shows the review and resolution. Once the Action completes, the admin reports the chosen resolution. Ask for closed reviews to inspect the updated record. `supervisor@review.test` uses the same demo password and can see additional records and fields.
 
 The example sends the submitted task and catalog to OpenAI through the [Laravel AI SDK](https://laravel.com/docs/13.x/ai-sdk). Laravel queries and renders review records locally.
 
@@ -29,5 +29,7 @@ The example sends the submitted task and catalog to OpenAI through the [Laravel 
 - Bind the package's `Agent` contract to your agent. It receives the task and catalog and returns a View definition.
 - Register a `Resource` and named `Query` with the `Catalog` in a service provider. The Resource defines record and field access. List columns for sorting only when their ordering is safe for every Operator who can see the record.
 - The authenticated `/agentic-admin/catalog` endpoint describes the available Queries and Components. The package supplies Stack, Table, and Record Detail Components. Host apps can register Blade Components and Bindings. Host Binding resolvers receive the currently authorized, projected data.
+- Register an `Action` with its Resource, argument rules, authorization, and handler. Set its confirmation policy with `requiresConfirmation` and optionally restrict which requesting Operators may confirm with `authorizeConfirmation`. Run `php artisan migrate` to install the pending invocation table.
+- Associate a Blade Component with an Action using the Component's `action` parameter. In the View form, submit the `$componentPath` as `request_action` to `route('agentic-admin.actions.request')` and use `arguments[{{ $componentPath }}][name]` for the Action's inputs. The package resolves the selected record and Action from the validated View and the host's Component registration.
 
 Run `composer test` to exercise the example through Laravel's admin routes with a deterministic agent.

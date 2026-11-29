@@ -82,15 +82,22 @@
                 </ul>
             </div>
         @endif
-        <form class="task" method="post" action="{{ route('agentic-admin.submit') }}">
-            @csrf
-            <label for="task">Describe a task</label>
-            <input id="task" name="task" value="{{ is_string(old('task')) ? old('task') : '' }}" required maxlength="2000">
-            <button type="submit">Ask agent</button>
-        </form>
-        @if ($workspace !== null)
-            @include('agentic-admin::workspace')
-        @endif
+        @isset($actionMessage)
+            <p class="notice" role="status">{{ $actionMessage }}</p>
+        @endisset
+        @isset($confirmation)
+            @include('agentic-admin::confirmation')
+        @else
+            <form class="task" method="post" action="{{ route('agentic-admin.submit') }}">
+                @csrf
+                <label for="task">Describe a task</label>
+                <input id="task" name="task" value="{{ is_string(old('task')) ? old('task') : '' }}" required maxlength="2000">
+                <button type="submit">Ask agent</button>
+            </form>
+            @if ($workspace !== null)
+                @include('agentic-admin::workspace')
+            @endif
+        @endisset
     </main>
 </body>
 </html>

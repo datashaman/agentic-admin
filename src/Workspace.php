@@ -42,9 +42,8 @@ final readonly class Workspace
         $this->validateComponents($definition['components'], $componentCount);
 
         $model = $resource->model;
-        $visible = $model::query();
+        $visible = $resource->visibleTo($operator);
         $matching = $model::query();
-        ($resource->scope)($visible, $operator);
         ($query->apply)($matching, $inputs);
 
         $key = $visible->getModel()->getQualifiedKeyName();
@@ -159,16 +158,24 @@ final readonly class Workspace
         throw ValidationException::withMessages(['definition.components' => $message]);
     }
 
-    /** @return list<array{template: string, props: array, children: array}> */
-    private function bind(array $nodes, array $data, Authenticatable $operator): array
+    /** @return list<array{template: string, path: string, props: array, children: array}> */
+    private function bind(array $nodes, array $data, Authenticatable $operator, string $prefix = ''): array
     {
-        return array_map(fn (array $node) => [
-            'template' => $this->catalog->component($node['type'])->template,
-            'props' => array_map(
-                fn (mixed $value) => is_array($value) ? $this->catalog->resolveBinding($value['bind'], $data, $operator) : $value,
-                $node['props'] ?? [],
-            ),
-            'children' => $this->bind($node['children'] ?? [], $data, $operator),
-        ], $nodes);
+        $components = [];
+
+        foreach ($nodes as $index => $node) {
+            $path = $prefix.$index;
+            $components[] = [
+                'template' => $this->catalog->component($node['type'])->template,
+                'path' => $path,
+                'props' => array_map(
+                    fn (mixed $value) => is_array($value) ? $this->catalog->resolveBinding($value['bind'], $data, $operator) : $value,
+                    $node['props'] ?? [],
+                ),
+                'children' => $this->bind($node['children'] ?? [], $data, $operator, $path.'.'),
+            ];
+        }
+
+        return $components;
     }
 }
