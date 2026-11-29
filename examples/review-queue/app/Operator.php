@@ -12,5 +12,5 @@ final class Operator extends User
 
     protected $hidden = ['password'];
 
-    protected $casts = ['supervisor' => 'boolean'];
+    protected $casts = ['supervisor' => 'boolean', 'can_review_capability_proposals' => 'boolean'];
 }

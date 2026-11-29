@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace ReviewQueue;
 
 use Datashaman\AgenticAdmin\Agent;
+use Datashaman\AgenticAdmin\CapabilityProposals;
 use Datashaman\AgenticAdmin\Catalog;
 use Datashaman\AgenticAdmin\Query;
 use Datashaman\AgenticAdmin\Resource;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rule;
 
@@ -19,8 +22,35 @@ final class ReviewQueueServiceProvider extends ServiceProvider
         $this->app->bind(Agent::class, ReviewQueueAgent::class);
     }
 
+    private function registerProposalDisclosures(CapabilityProposals $proposals): void
+    {
+        $proposals->register(
+            'query',
+            'review-count-by-status',
+            'The Operator wants an overview of review workload by status.',
+            'Count reviews by status within the Operator’s current record access.',
+        );
+        $proposals->register(
+            'action',
+            'assign-review',
+            'The Operator wants to hand off a review.',
+            'Assign a review to another Operator under the app’s authorization rules.',
+        );
+        $proposals->register(
+            'component',
+            'review-timeline',
+            'The Operator wants to see the history of a review.',
+            'Show review events in order using authorized data.',
+        );
+    }
+
     public function boot(Catalog $catalog): void
     {
+        Gate::define('review-capability-proposals', static fn (Authenticatable $user): bool =>
+            $user instanceof Operator && $user->can_review_capability_proposals
+        );
+        $this->registerProposalDisclosures($this->app->make(CapabilityProposals::class));
+
         $fields = ['title' => 'Review', 'status' => 'Status', 'summary' => 'Summary', 'internal_note' => 'Internal note'];
 
         $catalog->registerResource('reviews', new Resource(

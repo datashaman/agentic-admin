@@ -22,11 +22,27 @@ final class AdminController
         return response()->json($catalog->describe());
     }
 
-    public function submit(Request $request, Agent $agent, Catalog $catalog, Workspace $workspace): Response
+    public function proposals(CapabilityProposals $proposals): Response
+    {
+        return response()->view('agentic-admin::capability-proposals', ['proposals' => $proposals->recent()])
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function submit(Request $request, Agent $agent, Catalog $catalog, Workspace $workspace, CapabilityProposals $proposals): Response
     {
         if (!$request->has('definition')) {
             $input = $request->validate(['task' => 'required|string|max:2000']);
-            $definition = $agent->compose($input['task'], $catalog->describe());
+            $available = $catalog->describe();
+            $definition = $agent->compose($input['task'], $available);
+
+            if (array_key_exists('missing_capability', $definition)) {
+                $recorded = $proposals->record($definition['missing_capability'], $available);
+
+                return response()->view('agentic-admin::admin', [
+                    'workspace' => null,
+                    'proposalRecorded' => $recorded,
+                ], $recorded ? 200 : 422);
+            }
         } else {
             $input = $request->validate([
                 'definition' => 'required|json|max:32768',
