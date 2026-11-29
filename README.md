@@ -23,6 +23,8 @@ Set `OPENAI_API_KEY` in the example's `.env`, then run `php examples/review-queu
 
 The example sends the submitted task and catalog to OpenAI through the [Laravel AI SDK](https://laravel.com/docs/13.x/ai-sdk). Laravel queries and renders review records locally.
 
+After confirming an Action, accept or decline the suggestion to save its View. Ask for the same task in a fresh session to reopen your private Saved View with current data and an empty record selection. When multiple Views match, choose one or compose a fresh View.
+
 Ask the agent to count reviews by status to record a proposal for that missing Query. Sign in as `developer@review.test` with the same demo password and open **Capability Proposals** to review it.
 
 ## Host app integration

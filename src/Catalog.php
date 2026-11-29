@@ -94,13 +94,13 @@ final class Catalog
     public function query(string $name): Query
     {
         return $this->queries[$name]
-            ?? throw ValidationException::withMessages(['definition.query' => 'Choose a registered Query.']);
+            ?? throw ValidationException::withMessages(['definition.query' => 'The requested Query is unavailable.']);
     }
 
     public function component(string $name): Component
     {
         return $this->components[$name]
-            ?? throw ValidationException::withMessages(['definition.components' => 'Choose Components from the catalog.']);
+            ?? throw ValidationException::withMessages(['definition.components' => 'A requested Component is unavailable.']);
     }
 
     /** @return array<string, mixed> */
