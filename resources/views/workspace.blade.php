@@ -1,6 +1,21 @@
+@php($definitionJson = json_encode($workspace['definition'], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION))
+@isset($workspace['viewTask'])
+    @isset($savedViewNameError)
+        <p class="notice" role="alert">{{ $savedViewNameError }}</p>
+    @endisset
+    <form class="controls" method="post" action="{{ route('agentic-admin.saved-views.current') }}">
+        @csrf
+        <input type="hidden" name="definition" value="{{ $definitionJson }}">
+        <input type="hidden" name="view_task" value="{{ $workspace['viewTask'] }}">
+        <label for="save-current-view-name">View name
+            <input id="save-current-view-name" name="name" required maxlength="120">
+        </label>
+        <button type="submit" class="secondary">Save View</button>
+    </form>
+@endisset
 <form method="post" action="{{ route('agentic-admin.index') }}">
     @csrf
-    <input type="hidden" name="definition" value="{{ json_encode($workspace['definition'], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION) }}">
+    <input type="hidden" name="definition" value="{{ $definitionJson }}">
     @isset($workspace['viewTask'])
         <input type="hidden" name="view_task" value="{{ $workspace['viewTask'] }}">
     @endisset

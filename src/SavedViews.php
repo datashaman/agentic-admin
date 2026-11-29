@@ -7,6 +7,7 @@ namespace Datashaman\AgenticAdmin;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -46,17 +47,18 @@ final class SavedViews
     /** @return Collection<int, stdClass> */
     public function matches(Authenticatable $operator, string $taskKey, ?string $id = null): Collection
     {
-        $query = DB::table('agentic_admin_saved_views')
-            ->where('operator', $this->operatorKey($operator))
-            ->where('task_key', $taskKey)
-            ->orderBy('name')
-            ->orderBy('id');
+        $query = $this->viewsFor($operator)->where('task_key', $taskKey);
 
         if ($id !== null) {
             $query->where('id', $id);
         }
 
-        return $query->get(['id', 'operator', 'name', 'definition']);
+        return $query->get(['id', 'operator', 'task_key', 'name', 'definition']);
+    }
+
+    public function ownedViews(Authenticatable $operator): Paginator
+    {
+        return $this->viewsFor($operator)->simplePaginate(25, ['id', 'name']);
     }
 
     public function find(string $id): stdClass
@@ -98,22 +100,18 @@ final class SavedViews
             return null;
         }
 
-        try {
-            $task = json_decode(Crypt::decryptString($token), true, flags: JSON_THROW_ON_ERROR);
-        } catch (DecryptException|\JsonException) {
-            throw ValidationException::withMessages(['view_task' => 'Start a fresh task before saving its View.']);
-        }
-
-        if (($task['operator'] ?? null) !== $this->operatorKey($operator)
-            || !is_string($task['task_key'] ?? null)
-            || array_diff_key($task, ['operator' => true, 'task_key' => true]) !== []) {
-            throw ValidationException::withMessages(['view_task' => 'Start a fresh task before saving its View.']);
-        }
-
-        return Crypt::encryptString(json_encode($task + [
+        return Crypt::encryptString(json_encode($this->taskFor($operator, $token) + [
             'definition' => $definition,
             'name' => mb_substr($name, 0, 120),
         ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    public function saveCurrent(Authenticatable $operator, string $token, array $definition, string $name): string
+    {
+        $id = (string) Str::uuid();
+        $this->insert($id, $this->taskFor($operator, $token), $definition, $name);
+
+        return $id;
     }
 
     /** @return array{id: string, name: string}|null */
@@ -147,34 +145,61 @@ final class SavedViews
         abort_if($snapshot === null, 404);
         $data = $this->snapshotFor($operator, $snapshot);
 
-        try {
-            DB::transaction(function () use ($id, $name, $data): void {
-                $claimed = $this->invocation($id)->whereNotNull('view_suggestion')->update(['view_suggestion' => null]);
-                abort_unless($claimed === 1, 404);
+        DB::transaction(function () use ($id, $name, $data): void {
+            $claimed = $this->invocation($id)->whereNotNull('view_suggestion')->update(['view_suggestion' => null]);
+            abort_unless($claimed === 1, 404);
 
-                if ($name === null) {
-                    return;
-                }
-
-                DB::table('agentic_admin_saved_views')->insert([
-                    'id' => $id,
-                    'operator' => $data['operator'],
-                    'task_key' => $data['task_key'],
-                    'name' => $name,
-                    'definition' => Crypt::encryptString(json_encode(
-                        $data['definition'],
-                        JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION,
-                    )),
-                ]);
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['name' => 'Choose a distinct View name for this task.']);
-        }
+            if ($name !== null) {
+                $this->insert($id, $data, $data['definition'], $name);
+            }
+        });
     }
 
     public function definition(stdClass $savedView): array
     {
         return json_decode(Crypt::decryptString($savedView->definition), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function viewsFor(Authenticatable $operator): Builder
+    {
+        return DB::table('agentic_admin_saved_views')
+            ->where('operator', $this->operatorKey($operator))
+            ->orderBy('name')
+            ->orderBy('id');
+    }
+
+    private function insert(string $id, array $task, array $definition, string $name): void
+    {
+        try {
+            DB::table('agentic_admin_saved_views')->insert([
+                'id' => $id,
+                'operator' => $task['operator'],
+                'task_key' => $task['task_key'],
+                'name' => $name,
+                'definition' => Crypt::encryptString(json_encode($definition, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['name' => 'Choose a distinct View name for this task.']);
+        }
+    }
+
+    /** @return array{operator: string, task_key: string} */
+    private function taskFor(Authenticatable $operator, string $token): array
+    {
+        try {
+            $task = json_decode(Crypt::decryptString($token), true, flags: JSON_THROW_ON_ERROR);
+        } catch (DecryptException|\JsonException) {
+            throw ValidationException::withMessages(['view_task' => 'Start a fresh task before saving its View.']);
+        }
+
+        if (!is_array($task)
+            || ($task['operator'] ?? null) !== $this->operatorKey($operator)
+            || !is_string($task['task_key'] ?? null)
+            || array_diff_key($task, ['operator' => true, 'task_key' => true]) !== []) {
+            throw ValidationException::withMessages(['view_task' => 'Start a fresh task before saving its View.']);
+        }
+
+        return $task;
     }
 
     private function invocation(string $id): Builder

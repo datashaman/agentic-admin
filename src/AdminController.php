@@ -7,9 +7,11 @@ namespace Datashaman\AgenticAdmin;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
+use stdClass;
 
 final class AdminController
 {
@@ -51,6 +53,57 @@ final class AdminController
         ]);
     }
 
+    public function savedViews(Request $request, SavedViews $savedViews): Response
+    {
+        return response()->view('agentic-admin::saved-views', [
+            'savedViews' => $savedViews->ownedViews($request->user()),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function openSavedView(Request $request, string $savedView, Workspace $workspace, SavedViews $savedViews): Response
+    {
+        $saved = $savedViews->find($savedView);
+        abort_unless($savedViews->owns($request->user(), $saved), 404);
+
+        return $this->renderSavedView($request, $saved, $workspace, $savedViews);
+    }
+
+    public function saveCurrentView(Request $request, Workspace $workspace, SavedViews $savedViews): RedirectResponse|Response
+    {
+        $input = $request->validate([
+            'definition' => 'required|json|max:32768',
+            'view_task' => 'required|string|max:2048',
+        ]);
+        $definition = json_decode($input['definition'], true, 32);
+        if (!is_array($definition)) {
+            throw ValidationException::withMessages(['definition' => 'Provide a valid View definition.']);
+        }
+
+        $operator = $request->user();
+        $definition = $workspace->validateDefinition($definition);
+
+        try {
+            $name = $request->validate(['name' => 'required|string|max:120'])['name'];
+            $id = $savedViews->saveCurrent($operator, $input['view_task'], $definition, $name);
+        } catch (ValidationException $exception) {
+            $nameError = $exception->errors()['name'][0] ?? null;
+            if ($nameError === null || $request->expectsJson()) {
+                throw $exception;
+            }
+
+            $data = $workspace->resolve($definition, $operator, null, 1);
+            $data['viewTask'] = $input['view_task'];
+
+            return response()->view('agentic-admin::admin', [
+                'workspace' => $data,
+                'savedViewNameError' => $nameError,
+            ], 422);
+        }
+
+        return redirect()->route('agentic-admin.saved-views.open', ['savedView' => $id])
+            ->with('savedViewNotice', 'Saved View created.');
+    }
+
     public function submit(
         Request $request,
         Agent $agent,
@@ -70,7 +123,6 @@ final class AdminController
             ]);
             $task = $input['task'];
             $taskKey = $savedViews->taskKey($task);
-            $viewTask = $savedViews->taskToken($operator, $taskKey);
 
             if (!isset($input['fresh_view'])) {
                 $matches = $savedViews->matches($operator, $taskKey, $input['saved_view'] ?? null);
@@ -85,27 +137,7 @@ final class AdminController
                 }
 
                 if ($saved = $matches->first()) {
-                    try {
-                        $data = $workspace->resolve($savedViews->definition($saved), $operator, null, 1);
-                    } catch (ValidationException|DecryptException|\JsonException $exception) {
-                        return response()->view('agentic-admin::admin', [
-                            'workspace' => null,
-                            'savedViewTask' => $task,
-                            'savedViewUnavailable' => $exception instanceof ValidationException
-                                ? $exception->getMessage()
-                                : 'Its stored definition is unavailable.',
-                        ]);
-                    }
-
-                    $data['viewTask'] = $viewTask;
-
-                    return response()->view('agentic-admin::admin', [
-                        'workspace' => $data,
-                        'savedViewName' => $saved->name,
-                        'savedViewShare' => $savedViews->allowsDisclosure('share-saved-view', $operator, $saved, $data['definition'])
-                            ? route('agentic-admin.saved-views.share', $saved->id)
-                            : null,
-                    ]);
+                    return $this->renderSavedView($request, $saved, $workspace, $savedViews, $task);
                 }
             }
 
@@ -130,6 +162,8 @@ final class AdminController
                     'proposalRecorded' => true,
                 ]);
             }
+
+            $viewTask = $savedViews->taskToken($operator, $taskKey);
         } else {
             $input = $request->validate([
                 'definition' => 'required|json|max:32768',
@@ -167,6 +201,38 @@ final class AdminController
         $data['viewTask'] = $viewTask;
 
         return response()->view('agentic-admin::admin', ['workspace' => $data], $data['selectionUnavailable'] ? 404 : 200);
+    }
+
+    private function renderSavedView(
+        Request $request,
+        stdClass $saved,
+        Workspace $workspace,
+        SavedViews $savedViews,
+        ?string $task = null,
+    ): Response {
+        $operator = $request->user();
+        try {
+            $data = $workspace->resolve($savedViews->definition($saved), $operator, null, 1);
+        } catch (ValidationException|DecryptException|\JsonException $exception) {
+            return response()->view('agentic-admin::admin', [
+                'workspace' => null,
+                'savedViewTask' => $task,
+                'savedViewUnavailable' => $exception instanceof ValidationException
+                    ? $exception->getMessage()
+                    : 'Its stored definition is unavailable.',
+            ]);
+        }
+
+        $data['viewTask'] = $savedViews->taskToken($operator, $saved->task_key);
+
+        return response()->view('agentic-admin::admin', [
+            'workspace' => $data,
+            'savedViewName' => $saved->name,
+            'savedViewNotice' => $request->session()->get('savedViewNotice'),
+            'savedViewShare' => $savedViews->allowsDisclosure('share-saved-view', $operator, $saved, $data['definition'])
+                ? route('agentic-admin.saved-views.share', $saved->id)
+                : null,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     private function unsupportedTask(array $catalog, array $outcome = []): Response
