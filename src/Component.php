@@ -15,5 +15,6 @@ final readonly class Component
         public array $inputs = [],
         public bool $acceptsChildren = false,
         public array $interactions = [],
+        public ?string $action = null,
     ) {}
 }

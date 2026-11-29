@@ -32,6 +32,14 @@ final readonly class Resource
         return array_intersect_key($this->fields, array_fill_keys($this->sortable, true));
     }
 
+    public function visibleTo(Authenticatable $operator): Builder
+    {
+        $records = $this->model::query();
+        ($this->scope)($records, $operator);
+
+        return $records;
+    }
+
     /** @return array{key: string, fields: array<string, scalar|null>} */
     public function project(Model $record, Authenticatable $operator): array
     {

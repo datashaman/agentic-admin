@@ -32,7 +32,7 @@ final class ReviewQueueAgent implements Agent
             The View has "query", "inputs", optional "sort", and "components".
             Use catalog names and input values. Keep View labels generic and put records in Bindings.
             Example definition:
-            {"query":"review-queue","inputs":{"status":"open"},"sort":{"field":"title","direction":"asc"},"components":[{"type":"table","props":{"title":"Review queue","rows":{"bind":"query.records"}}},{"type":"detail","props":{"record":{"bind":"context.selectedRecord"}}}]}
+            {"query":"review-queue","inputs":{"status":"open"},"sort":{"field":"title","direction":"asc"},"components":[{"type":"table","props":{"title":"Review queue","rows":{"bind":"query.records"}}},{"type":"detail","props":{"record":{"bind":"context.selectedRecord"}}},{"type":"close-review","props":{"record":{"bind":"context.selectedRecord"}}}]}
             Component children belong in a "children" array where the catalog allows it.
             Catalog: {$catalogJson}
 

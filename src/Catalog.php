@@ -18,6 +18,9 @@ final class Catalog
     /** @var array<string, Query> */
     private array $queries = [];
 
+    /** @var array<string, Action> */
+    private array $actions = [];
+
     /** @var array<string, Component> */
     private array $components;
 
@@ -52,6 +55,17 @@ final class Catalog
     public function registerComponent(string $name, Component $component): void
     {
         $this->components[$name] = $component;
+    }
+
+    public function registerAction(string $name, Action $action): void
+    {
+        $this->actions[$name] = $action;
+    }
+
+    public function action(string $name): Action
+    {
+        return $this->actions[$name]
+            ?? throw ValidationException::withMessages(['action' => 'Choose a registered Action.']);
     }
 
     /** @param  Closure(array, Authenticatable): mixed  $resolve */
@@ -108,10 +122,18 @@ final class Catalog
 
         return [
             'queries' => $queries,
+            'actions' => array_map(fn (Action $action) => [
+                'label' => $action->label,
+                'resource' => $action->resource,
+                'arguments' => array_keys($action->rules),
+            ], $this->actions),
             'components' => array_map(fn (Component $component) => [
                 'inputs' => $component->inputs,
                 'childSlots' => $component->acceptsChildren ? ['children'] : [],
-                'interactions' => $component->interactions,
+                'interactions' => $component->action === null
+                    ? $component->interactions
+                    : [...$component->interactions, 'request-action'],
+                'action' => $component->action,
             ], $this->components),
         ];
     }
