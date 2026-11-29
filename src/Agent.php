@@ -8,7 +8,7 @@ interface Agent
 {
     /**
      * @param  array<string, mixed>  $catalog
-     * @return array<string, mixed> A View definition or a missing_capability outcome with a disclosed gap key.
+     * @return array<string, mixed> A View definition, a missing_capability gap key, or an unsupported_task explanation with an optional alternative_query.
      */
     public function compose(string $task, array $catalog): array;
 }

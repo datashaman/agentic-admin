@@ -32,7 +32,7 @@ Ask the agent to count reviews by status to record a proposal for that missing Q
 ## Host app integration
 
 - Register `Datashaman\AgenticAdmin\AdminRoutes::register()` in your web routes. The routes use Laravel's web and authentication middleware. Add any host-specific admin access middleware on the enclosing route group.
-- Bind the package's `Agent` contract to your agent. It receives the task and catalog and returns a View definition or a `missing_capability` outcome.
+- Bind the package's `Agent` contract to your agent. It receives the task and catalog and returns a View definition, a `missing_capability` gap key, or an `unsupported_task` explanation. Keep explanations to 240 characters and omit record values. An optional `alternative_query` names a registered Query the Operator can ask to see.
 - Register a `Resource` and named `Query` with the `Catalog` in a service provider. The Resource defines record and field access. List columns for sorting only when their ordering is safe for every Operator who can see the record.
 - Register an `Action` with its Resource, argument rules, authorization, and handler. Set its confirmation policy with `requiresConfirmation` and optionally restrict which requesting Operators may confirm with `authorizeConfirmation`. Run `php artisan migrate` to install the pending invocation table.
 - Associate a Blade Component with an Action using the Component's `action` parameter. In the View form, submit the `$componentPath` as `request_action` to `route('agentic-admin.actions.request')` and use `arguments[{{ $componentPath }}][name]` for the Action's inputs. The package resolves the selected record and Action from the validated View and the host's Component registration.
