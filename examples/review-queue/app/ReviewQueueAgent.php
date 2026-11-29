@@ -28,6 +28,7 @@ final class ReviewQueueAgent implements Agent
         $gapsJson = json_encode($this->proposals->candidates($catalog), JSON_THROW_ON_ERROR);
         $instructions = <<<PROMPT
             Compose an admin View for the Operator's review task. Use only the registered capabilities below.
+            Use the application_brief in the catalog to interpret the Operator's vocabulary and workflow.
             Return a JSON object with one "definition" string containing the View as JSON.
             The View has "query", "inputs", optional "sort", and "components".
             Use catalog names and input values. Keep View labels generic and put records in Bindings.

@@ -12,6 +12,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Artisan;
+use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\StructuredAnonymousAgent;
 use ReviewQueue\DemoSeeder;
 use ReviewQueue\Operator;
@@ -70,12 +71,23 @@ final class ReviewQueueTest extends TestCase
         $this->post('/login', ['email' => 'operator@review.test', 'password' => 'review-queue-demo'])
             ->assertRedirect('/agentic-admin');
 
-        $this->post('/agentic-admin', ['task' => 'Show my open reviews'])->assertOk()
+        $this->post('/agentic-admin', [
+            'task' => 'Show my outstanding work',
+            'application_brief' => 'Operator-supplied override',
+        ])->assertOk()
             ->assertSee('Invoice discrepancy')
             ->assertDontSee('Contract renewal')
             ->assertDontSee('Supervisor-only review note');
 
-        StructuredAnonymousAgent::assertPrompted('Show my open reviews');
+        StructuredAnonymousAgent::assertPrompted(static function (AgentPrompt $prompt): bool {
+            $instructions = (string) $prompt->agent->instructions();
+
+            return $prompt->prompt === 'Show my outstanding work'
+                && str_contains($instructions, '"application_brief":')
+                && str_contains($instructions, 'outstanding work means open reviews')
+                && !str_contains($instructions, 'Operator-supplied override')
+                && !str_contains($instructions, 'Supervisor-only review note');
+        });
     }
 
     public function test_the_component_catalog_exposes_inputs_slots_and_interactions(): void
@@ -88,6 +100,7 @@ final class ReviewQueueTest extends TestCase
             ->assertJsonPath('components.table.interactions.0', 'select-record')
             ->assertJsonPath('components.stack.childSlots.0', 'children')
             ->assertJsonPath('queries.review-queue.filters.status.options.open', 'Open')
+            ->assertJsonMissingPath('application_brief')
             ->assertJsonMissingPath('queries.review-queue.sort.internal_note');
     }
 
