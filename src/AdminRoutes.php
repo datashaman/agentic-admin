@@ -14,6 +14,10 @@ final class AdminRoutes
             Route::get('/', [AdminController::class, 'index'])->name('index');
             Route::post('/', [AdminController::class, 'submit'])->name('submit');
             Route::post('/saved-views', [AdminController::class, 'saveView'])->name('saved-views.save');
+            Route::get('/saved-views', [AdminController::class, 'savedViews'])->name('saved-views.index');
+            Route::post('/saved-views/current', [AdminController::class, 'saveCurrentView'])->name('saved-views.current');
+            Route::get('/saved-views/{savedView}/open', [AdminController::class, 'openSavedView'])
+                ->whereUuid('savedView')->name('saved-views.open');
             Route::post('/saved-views/{savedView}/share', [SavedViewSharingController::class, 'share'])
                 ->whereUuid('savedView')->name('saved-views.share');
             Route::get('/saved-views/{savedView}', [SavedViewSharingController::class, 'open'])

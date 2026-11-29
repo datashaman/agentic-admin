@@ -23,7 +23,7 @@ Set `OPENAI_API_KEY` in the example's `.env`, then run `php examples/review-queu
 
 The example sends the submitted task and catalog to OpenAI through the [Laravel AI SDK](https://laravel.com/docs/13.x/ai-sdk). Laravel queries and renders review records locally.
 
-After confirming an Action, accept or decline the suggestion to save its View. Ask for the same task in a fresh session to reopen your private Saved View with current data and an empty record selection. When multiple Views match, choose one or compose a fresh View.
+To keep a View, apply your filters and sort order, give it a name, and select **Save View**. You can also accept or decline a save suggestion after confirming an Action. Open **My Saved Views** and select a name, or ask for the same task in a fresh session. The reopened View uses current data and starts with an empty record selection. When multiple Views match a task, choose one or compose a fresh View.
 
 In the example, sign in as the supervisor, save a generic View as **Review queue**, then repeat the task and select **Share View**. Copy the link and open it while signed in as an Operations Operator to see their own authorized results.
 

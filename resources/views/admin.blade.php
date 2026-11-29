@@ -76,6 +76,7 @@
         @hasSection('content')
             @yield('content')
         @else
+        <p><a href="{{ route('agentic-admin.saved-views.index') }}">My Saved Views</a></p>
         @can('review-capability-proposals')
             <p><a href="{{ route('agentic-admin.capability-proposals') }}">Capability Proposals</a></p>
         @endcan

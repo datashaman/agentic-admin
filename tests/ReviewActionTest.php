@@ -200,6 +200,66 @@ final class ReviewActionTest extends TestCase
         $this->assertDatabaseEmpty('agentic_admin_saved_views');
     }
 
+    public function test_an_operator_can_save_a_filtered_view_and_open_it_from_their_private_list(): void
+    {
+        $operator = $this->operator('operator@review.test');
+        $operator->update(['supervisor' => true]);
+        $other = $this->operator('other@review.test');
+        $alpha = $this->review($operator, 'Alpha closed review');
+        $alpha->update(['status' => 'closed']);
+        $this->review($other, 'Other operator’s closed review')->update(['status' => 'closed']);
+        $this->review($operator, 'Still open review');
+        $this->useView($this->definition());
+
+        $list = '/agentic-admin/saved-views';
+        $this->get($list)->assertRedirect('/login');
+        $turn = $this->actingAs($operator)->post('/agentic-admin', ['task' => 'Show my review queue'])
+            ->assertOk()->assertSee('My Saved Views');
+        $refined = $this->post('/agentic-admin', [
+            'definition' => $this->formValue($turn, 'definition'),
+            'view_task' => $this->formValue($turn, 'view_task'),
+            'apply_filters' => '1',
+            'inputs' => ['status' => 'closed'],
+            'sort' => ['field' => 'title', 'direction' => 'desc'],
+        ])->assertOk()->assertSee('Save View');
+        $selected = $this->post('/agentic-admin', [
+            'definition' => $this->formValue($refined, 'definition'),
+            'view_task' => $this->formValue($refined, 'view_task'),
+            'selected_record' => (string) $alpha->getKey(),
+        ])->assertOk()->assertSee('Protected note');
+        $save = [
+            'definition' => $this->formValue($selected, 'definition'),
+            'view_task' => $this->formValue($selected, 'view_task'),
+            'name' => 'Recent completed work',
+        ];
+        $created = $this->post($list.'/current', $save)->assertRedirect();
+        $open = $created->headers->get('Location');
+
+        $this->post($list.'/current', $save)->assertUnprocessable()
+            ->assertSee('Choose a distinct View name for this task.')
+            ->assertSee('Alpha closed review');
+        $this->assertDatabaseCount('agentic_admin_saved_views', 1);
+        $this->assertDatabaseEmpty('agentic_admin_invocations');
+
+        $this->app['session.store']->invalidate();
+        $operator->update(['supervisor' => false]);
+        $this->review($operator, 'Zulu closed review')->update(['status' => 'closed']);
+        $this->actingAs($operator->fresh())->get($list)->assertOk()
+            ->assertSee('My Saved Views')->assertSee('Recent completed work')->assertSee($open);
+        $this->get($open)->assertOk()->assertSee('Recent completed work')
+            ->assertSeeInOrder(['Zulu closed review', 'Alpha closed review'])
+            ->assertSee('Select a record to inspect it.')
+            ->assertDontSee('Still open review')->assertDontSee('Other operator’s closed review')
+            ->assertDontSee('Protected note');
+        $this->post('/agentic-admin', ['task' => 'Show my review queue'])
+            ->assertOk()->assertSee('Recent completed work');
+
+        $this->actingAs($other)->get($list)->assertOk()->assertDontSee('Recent completed work');
+        $this->get($open)->assertNotFound()->assertDontSee('Recent completed work');
+        $this->postJson($list.'/current', $save)->assertUnprocessable()->assertJsonValidationErrors('view_task');
+        $this->assertDatabaseCount('agentic_admin_saved_views', 1);
+    }
+
     public function test_ambiguous_matches_ask_the_operator_and_remain_private(): void
     {
         $operator = $this->operator('operator@review.test');
@@ -243,7 +303,9 @@ final class ReviewActionTest extends TestCase
         $operator = $this->operator('operator@review.test');
         $task = 'Show open reviews';
         $this->useView($this->definition());
-        $this->acceptOffer($this->saveOffer($operator, $this->review($operator), $task), 'Old queue');
+        $offer = $this->saveOffer($operator, $this->review($operator), $task);
+        $id = $this->formValue($offer, 'suggestion');
+        $this->acceptOffer($offer, 'Old queue');
 
         $original = $this->app->make(Catalog::class);
         $changed = new Catalog();
@@ -254,6 +316,9 @@ final class ReviewActionTest extends TestCase
         $this->post('/agentic-admin', ['task' => $task])->assertOk()
             ->assertSee('This Saved View cannot open')->assertSee('The requested Query is unavailable.')
             ->assertSee('Compose a fresh View');
+        $this->get('/agentic-admin/saved-views/'.$id.'/open')->assertOk()
+            ->assertSee('This Saved View cannot open')->assertSee('The requested Query is unavailable.')
+            ->assertSee('Describe a task')->assertDontSee('name="definition"', false);
 
         $changed->registerQuery('review-queue', $original->query('review-queue'));
         $this->post('/agentic-admin', ['task' => $task])->assertOk()
