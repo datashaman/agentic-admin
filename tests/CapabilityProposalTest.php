@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests;
 
 use Datashaman\AgenticAdmin\Catalog;
+use Datashaman\AgenticAdmin\CapabilityProposals;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Laravel\Ai\StructuredAnonymousAgent;
 use ReviewQueue\DemoSeeder;
 use ReviewQueue\Operator;
@@ -139,6 +141,67 @@ final class CapabilityProposalTest extends TestCase
         $this->assertDatabaseEmpty('capability_proposals');
     }
 
+    public function test_a_developer_can_dismiss_grouped_proposals_and_new_requests_resurface_them(): void
+    {
+        $operator = $this->operator('operator@review.test');
+        $developer = $this->operator('developer@review.test');
+        $query = ['missing_capability' => 'query:review-count-by-status'];
+        $this->fakeOutcomes($query, ['missing_capability' => 'action:assign-review'], $query, $query, $query);
+        $queue = '/agentic-admin/capability-proposals';
+        $task = ['task' => 'Count reviews by status'];
+
+        $this->actingAs($operator)->post('/agentic-admin', $task)->assertOk();
+        $this->post('/agentic-admin', ['task' => 'Assign this review'])->assertOk();
+        $this->travel(5)->minutes();
+        $this->post('/agentic-admin', $task)->assertOk();
+        $latest = now()->toDateTimeString();
+
+        $grouped = $this->actingAs($developer)->get($queue)->assertOk()
+            ->assertSeeInOrder(['review-count-by-status', '<td>2</td>', $latest, 'assign-review'], false);
+        self::assertSame(1, substr_count($grouped->getContent(), '<code>review-count-by-status</code>'));
+        $dismiss = $this->dismissUrl($grouped);
+        $this->actingAs($operator)->post($dismiss)->assertForbidden();
+
+        $this->post('/agentic-admin', $task)->assertOk();
+        $this->actingAs($developer)->post($dismiss)->assertRedirect($queue);
+        $current = $this->get($queue)->assertOk()
+            ->assertSeeInOrder(['review-count-by-status', '<td>3</td>'], false);
+        $this->post($this->dismissUrl($current))->assertRedirect($queue);
+        $this->get($queue)->assertOk()->assertDontSee('review-count-by-status')->assertSee('assign-review');
+
+        $this->actingAs($operator)->post('/agentic-admin', $task)->assertOk();
+        $this->actingAs($developer)->get($queue)->assertOk()
+            ->assertSeeInOrder(['review-count-by-status', '<td>4</td>'], false);
+        $this->assertDatabaseCount('capability_proposals', 5);
+    }
+
+    public function test_the_developer_queue_marks_a_proposal_shipped_when_its_capability_is_registered(): void
+    {
+        $this->app->make(CapabilityProposals::class)->register(
+            'component',
+            'review-count-by-status',
+            'The Operator wants a workload summary component.',
+            'Show totals from an authorized Query.',
+        );
+        $this->fakeOutcomes(
+            ['missing_capability' => 'query:review-count-by-status'],
+            ['missing_capability' => 'component:review-count-by-status'],
+        );
+        $this->actingAs($this->operator('operator@review.test'))
+            ->post('/agentic-admin', ['task' => 'Count reviews by status'])->assertOk();
+        $this->post('/agentic-admin', ['task' => 'Show totals in a summary component'])->assertOk();
+        $queue = '/agentic-admin/capability-proposals';
+        $this->actingAs($this->operator('developer@review.test'))->get($queue)->assertOk()
+            ->assertSee('review-count-by-status')->assertDontSee('Shipped');
+
+        $catalog = $this->app->make(Catalog::class);
+        $catalog->registerQuery('review-count-by-status', $catalog->query('review-queue'));
+        $this->get($queue)->assertOk()->assertSeeInOrder([
+            'Component <code>review-count-by-status</code>', '<td>Open</td>',
+            'Query <code>review-count-by-status</code>', '<td>Shipped</td>',
+        ], false);
+    }
+
     public function test_unregistered_alternatives_are_hidden_and_unsupported_messages_are_plain_text(): void
     {
         $this->fakeOutcomes([
@@ -167,6 +230,13 @@ final class CapabilityProposalTest extends TestCase
     private function operator(string $email): Operator
     {
         return Operator::where('email', $email)->sole();
+    }
+
+    private function dismissUrl(TestResponse $queue): string
+    {
+        self::assertSame(1, preg_match('~action="([^"]+/dismiss)"~', $queue->getContent(), $matches));
+
+        return html_entity_decode($matches[1], ENT_QUOTES, 'UTF-8');
     }
 
     private function fakeOutcomes(array ...$outcomes): void

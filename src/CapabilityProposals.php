@@ -7,6 +7,7 @@ namespace Datashaman\AgenticAdmin;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use stdClass;
 
 final class CapabilityProposals
 {
@@ -33,7 +34,7 @@ final class CapabilityProposals
     public function candidates(array $catalog): array
     {
         return array_filter($this->disclosures, static fn (array $gap): bool =>
-            !isset($catalog[self::CATALOG_GROUPS[$gap['kind']]][$gap['capability']])
+            !self::isShipped($gap['kind'], $gap['capability'], $catalog)
         );
     }
 
@@ -50,8 +51,35 @@ final class CapabilityProposals
         return true;
     }
 
-    public function recent(): Paginator
+    public function recent(array $catalog = []): Paginator
     {
-        return DB::table('capability_proposals')->orderByDesc('id')->simplePaginate(25);
+        $groups = DB::table('capability_proposals')
+            ->selectRaw('MAX(id) AS latest_id, COUNT(*) AS request_count')
+            ->groupBy('kind', 'capability');
+
+        return DB::table('capability_proposals as proposal')
+            ->joinSub($groups, 'grouped', 'grouped.latest_id', '=', 'proposal.id')
+            ->whereNull('proposal.dismissed_at')
+            ->orderByDesc('proposal.id')
+            ->simplePaginate(25, ['proposal.*', 'grouped.request_count'])
+            ->through(static function (stdClass $proposal) use ($catalog): stdClass {
+                $proposal->shipped = self::isShipped($proposal->kind, $proposal->capability, $catalog);
+
+                return $proposal;
+            });
+    }
+
+    public function dismiss(int $id): void
+    {
+        // Dismiss the displayed request so a newer request still appears.
+        DB::table('capability_proposals')->where('id', $id)->whereNull('dismissed_at')
+            ->update(['dismissed_at' => now()]);
+    }
+
+    private static function isShipped(string $kind, string $capability, array $catalog): bool
+    {
+        $group = self::CATALOG_GROUPS[$kind] ?? null;
+
+        return $group !== null && isset($catalog[$group][$capability]);
     }
 }

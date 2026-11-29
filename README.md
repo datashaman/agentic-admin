@@ -27,7 +27,7 @@ To keep a View, apply your filters and sort order, give it a name, and select **
 
 In the example, sign in as the supervisor, save a generic View as **Review queue**, then repeat the task and select **Share View**. Copy the link and open it while signed in as an Operations Operator to see their own authorized results.
 
-Ask the agent to count reviews by status to record a proposal for that missing Query. Sign in as `developer@review.test` with the same demo password and open **Capability Proposals** to review it.
+Ask the agent to count reviews by status to record a proposal for that missing Query. Sign in as `developer@review.test` with the same demo password and open **Capability Proposals** to see the request count and last request for each capability. Dismissing a group hides it until another request arrives. The queue shows **Shipped** when a capability is registered in the catalog.
 
 ## Host app integration
 
