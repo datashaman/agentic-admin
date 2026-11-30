@@ -1,7 +1,5 @@
 <section class="panel">
-    @isset($props['title'])
-        @include('agentic-admin::components.heading-text', ['title' => $props['title']])
-    @endisset
+    @include('agentic-admin::components.heading-text', ['title' => filled($props['title'] ?? null) ? $props['title'] : $bindingLabels['events']])
     @if ($props['events'] === [])
         <p class="muted">No events to show.</p>
     @else

@@ -1,7 +1,5 @@
 <section class="panel">
-    @isset($props['title'])
-        @include('agentic-admin::components.heading-text', ['title' => $props['title']])
-    @endisset
+    @include('agentic-admin::components.heading-text', ['title' => filled($props['title'] ?? null) ? $props['title'] : $bindingLabels['metrics']])
     @if ($props['metrics'] === [])
         <p class="muted">No summary values.</p>
     @else

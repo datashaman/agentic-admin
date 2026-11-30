@@ -1,13 +1,12 @@
 <section class="panel">
-    @isset($props['title'])
-        @include('agentic-admin::components.heading-text', ['title' => $props['title']])
-    @endisset
+    @php($title = filled($props['title'] ?? null) ? $props['title'] : $bindingLabels['series'])
+    @include('agentic-admin::components.heading-text', ['title' => $title])
     @if ($props['series'] === [])
         <p class="muted">No values to compare.</p>
     @else
         @php($maximum = max(array_map(static fn ($item) => abs($item['value']), $props['series'])))
         <table class="bar-chart">
-            <caption class="visually-hidden">{{ $props['title'] ?? 'Comparison' }}</caption>
+            <caption class="visually-hidden">{{ $title }}</caption>
             <thead><tr><th scope="col">Label</th><th scope="col">Value</th></tr></thead>
             <tbody>
                 @foreach ($props['series'] as $item)

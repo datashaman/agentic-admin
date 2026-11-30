@@ -204,6 +204,95 @@ final class ViewGrammarTest extends TestCase
         $this->show([$branch, $branch], json: true)->assertUnprocessable()->assertJsonValidationErrors('definition.components');
     }
 
+    public function test_selection_and_pagination_target_the_component_that_submitted(): void
+    {
+        $first = $this->review();
+        for ($i = 0; $i < 25; $i++) {
+            $this->review();
+        }
+        $components = [['type' => 'stack', 'children' => [
+            ['type' => 'table', 'props' => ['rows' => ['bind' => 'query.records']]],
+            ['type' => 'list', 'props' => ['rows' => ['bind' => 'query.records'], 'primary' => 'title']],
+            ['type' => 'detail', 'props' => ['record' => ['bind' => 'context.selectedRecord']]],
+        ]]];
+
+        $selected = $this->html($this->show($components, ['selected_record' => (string) $first->id])->assertOk());
+        $nextPage = $this->html($this->show($components, ['go_to_page' => 2])->assertOk());
+        foreach (['0.0', '0.1'] as $path) {
+            $id = 'component-'.$path;
+            $section = '//section[@id="'.$id.'"]';
+            $action = route('agentic-admin.index').'#'.$id;
+            self::assertSame('-1', $selected->evaluate('string('.$section.'/@tabindex)'));
+            self::assertSame($action, $selected->evaluate('string('.$section.'//button[@name="selected_record" and @aria-pressed="true"]/@formaction)'));
+            self::assertSame($action, $selected->evaluate('string('.$section.'//button[@name="go_to_page" and @value="2"]/@formaction)'));
+            self::assertSame($action, $nextPage->evaluate('string('.$section.'//button[@name="go_to_page" and @value="1"]/@formaction)'));
+        }
+    }
+
+    public function test_aggregate_bindings_receive_all_filtered_records_within_the_operator_scope(): void
+    {
+        for ($i = 0; $i < 26; $i++) {
+            $this->review();
+        }
+        $this->review()->update(['status' => 'closed']);
+        $other = Operator::create([
+            'name' => 'Other', 'email' => 'other-grammar@review.test', 'team' => 'Operations', 'password' => 'unused',
+        ]);
+        $this->review()->update(['status' => 'closed', 'operator_id' => $other->id]);
+        $this->catalog->registerBinding('review.empty', 'metrics', 'Checks isolation between resolvers.', static function (array $data): array {
+            $count = $data['query.matching']->where('title', 'No such review')->orWhere('status', 'closed')->count();
+
+            return [['label' => 'Matching closed reviews', 'value' => $count]];
+        }, ['query.matching']);
+        $this->catalog->registerBinding('review.matchingCount', 'metrics', 'All matching reviews.', static function (array $data): array {
+            $matching = $data['query.matching'];
+            self::assertInstanceOf(Builder::class, $matching);
+            self::assertNull($matching->getQuery()->orders);
+            self::assertNull($matching->getQuery()->limit);
+
+            return [['label' => 'Matching reviews', 'value' => $matching->count()]];
+        }, ['query.matching']);
+        $components = [
+            ['type' => 'stats', 'props' => ['metrics' => ['bind' => 'review.empty']]],
+            ['type' => 'stats', 'props' => ['metrics' => ['bind' => 'review.matchingCount']]],
+        ];
+
+        foreach (['open' => 26, 'closed' => 1] as $status => $count) {
+            $view = $this->html($this->show($components, [
+                'inputs' => ['status' => $status], 'apply_filters' => '1',
+                'sort' => ['field' => 'title', 'direction' => 'desc'],
+            ])->assertOk());
+            self::assertSame((string) $count, $view->evaluate('string(//dt[.="Matching reviews"]/following-sibling::dd)'));
+            self::assertSame($status === 'closed' ? '1' : '0', $view->evaluate('string(//dt[.="Matching closed reviews"]/following-sibling::dd)'));
+        }
+    }
+
+    public function test_untitled_data_displays_use_binding_labels_and_keep_explicit_titles(): void
+    {
+        foreach (['metrics' => 'Review totals', 'series' => 'Reviews by team', 'events' => 'Recent activity'] as $shape => $label) {
+            $this->catalog->registerBinding('review.'.$shape, $shape, 'Review visibility example.', static fn (): array => [], label: $label);
+        }
+        $this->catalog->registerBinding('review.openCounts', 'metrics', 'Older registration.', static function (array $data): array {
+            self::assertArrayNotHasKey('query.matching', $data);
+
+            return [];
+        });
+        $catalog = $this->getJson('/agentic-admin/catalog')->assertOk()->json();
+        self::assertSame('Reviews by team', $catalog['bindings']['review.series']['label']);
+        $view = $this->show([
+            ['type' => 'stats', 'props' => ['metrics' => ['bind' => 'review.metrics']]],
+            ['type' => 'bar-chart', 'props' => ['series' => ['bind' => 'review.series']]],
+            ['type' => 'timeline', 'props' => ['events' => ['bind' => 'review.events'], 'title' => ' ']],
+            ['type' => 'stats', 'props' => ['metrics' => ['bind' => 'review.openCounts'], 'title' => 'Open review totals']],
+            ['type' => 'stats', 'props' => ['metrics' => ['bind' => 'review.openCounts']]],
+        ])->assertOk();
+
+        $document = $this->html($view);
+        foreach (['Review totals', 'Reviews by team', 'Recent activity', 'Open review totals', 'Open Counts'] as $title) {
+            self::assertSame($title, $document->evaluate('string(//h2[.="'.$title.'"])'));
+        }
+    }
+
     public function test_bindings_enforce_shape_and_cannot_introduce_records_outside_the_query_page(): void
     {
         $record = $this->review();

@@ -18,13 +18,16 @@ Register custom Bindings with a shape and agent-facing description.
 $catalog->registerBinding(
     'items.summary',
     'metrics',
-    'Summary of items on the current Query page.',
+    'Count of items matching the active Query filters.',
     static fn (array $data): array => [
-        ['label' => 'Items on this page', 'value' => count($data['query.records'])],
+        ['label' => 'Matching items', 'value' => $data['query.matching']->count()],
     ],
-    dependsOn: ['query.records'],
+    dependsOn: ['query.matching'],
+    label: 'Filtered item totals',
 );
 ```
+
+Since 0.2.1, `query.matching` is an opt-in resolver dependency. It supplies a separate Eloquent builder over the full filtered Query and Resource scope, with no page or sort applied. Use it to compute aggregates such as counts or grouped totals. Return the declared Binding shape, and use the authorized projections in `query.records` for record or records output. Stats, bar charts, and timelines use the Binding label as their heading when the View supplies no title. Older registrations derive a label from the Binding name.
 
 Declare `dependsOn: ['context.selectedRecord']` when a resolver uses the selection, and handle a null selection. A `record` resolver returns one projection from `query.records` or null. A `records` resolver returns a list of those projections, for example a subset or reorder. `metrics`, `series`, and `events` can use authorized host data. Resolvers that query extra data must apply the Operator's scope. Migrate string-producing Bindings to a typed display, such as a metric with a text value.
 

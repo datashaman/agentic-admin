@@ -7,6 +7,7 @@ namespace Datashaman\AgenticAdmin;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -69,10 +70,11 @@ final readonly class Workspace
         $key = $visible->getModel()->getQualifiedKeyName();
 
         // Keep the Query's predicates separate from the Resource's visibility scope.
-        $records = $model::query()
+        $filtered = $model::query()
             ->whereIn($key, $visible->select($key)->toBase())
             ->whereIn($key, $matching->select($key)->toBase());
 
+        $records = clone $filtered;
         if ($sort !== null) {
             $records->orderBy($records->qualifyColumn($sort['field']), $sort['direction']);
         }
@@ -87,6 +89,10 @@ final readonly class Workspace
         );
 
         $bindings = [];
+        // Keep extra aggregate predicates inside the authorized, filtered set.
+        $table = Str::afterLast($visible->getModel()->getTable(), '.');
+        $aggregate = $visible->getModel()->newInstance()->setTable($table)
+            ->newQueryWithoutScopes()->fromSub($filtered->toBase(), $table);
 
         return [
             'definition' => $definition,
@@ -100,6 +106,7 @@ final readonly class Workspace
             'hasMore' => $results->hasMorePages(),
             'components' => $this->bind($definition['components'], [
                 'query.records' => $rows->all(),
+                'query.matching' => $aggregate,
                 'context.selectedRecord' => $record,
             ], $operator, $bindings),
         ];
@@ -215,8 +222,9 @@ final readonly class Workspace
         foreach ($nodes as $index => $node) {
             $path = $prefix.$index;
             $props = $node['props'] ?? [];
+            $bindingLabels = [];
             $consumesSelection = false;
-            foreach ($props as &$value) {
+            foreach ($props as $input => &$value) {
                 $name = $this->bindingName($value);
                 if ($name !== null) {
                     if (!array_key_exists($name, $bindings)) {
@@ -224,7 +232,9 @@ final readonly class Workspace
                     }
 
                     $value = $bindings[$name];
-                    $consumesSelection = $consumesSelection || in_array('context.selectedRecord', $this->catalog->binding($name)->dependsOn, true);
+                    $binding = $this->catalog->binding($name);
+                    $bindingLabels[$input] = $binding->label;
+                    $consumesSelection = $consumesSelection || in_array('context.selectedRecord', $binding->dependsOn, true);
                 }
             }
             unset($value);
@@ -233,6 +243,7 @@ final readonly class Workspace
                 'template' => $this->catalog->component($node['type'])->template,
                 'path' => $path,
                 'props' => $props,
+                'bindingLabels' => $bindingLabels,
                 'consumesSelection' => $consumesSelection,
                 'children' => $this->bind($node['children'] ?? [], $data, $operator, $bindings, $path.'.'),
             ];
