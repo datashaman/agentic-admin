@@ -74,7 +74,10 @@ final class CapabilityProposalTest extends TestCase
             'definition' => json_encode([
                 'query' => 'review-queue',
                 'inputs' => [],
-                'components' => [['type' => 'detail', 'props' => ['record' => ['bind' => 'context.selectedRecord']]]],
+                'components' => [
+                    ['type' => 'table', 'props' => ['rows' => ['bind' => 'query.records']]],
+                    ['type' => 'detail', 'props' => ['record' => ['bind' => 'context.selectedRecord']]],
+                ],
             ], JSON_THROW_ON_ERROR),
             'selected_record' => (string) $record->getKey(),
         ])->assertNotFound()->assertDontSee($record->title)->assertDontSee($record->internal_note);

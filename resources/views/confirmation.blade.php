@@ -3,7 +3,7 @@
     <dl>
         <dt>Target</dt>
         <dd>{{ $confirmation['resource'] }} #{{ $confirmation['target']['key'] }}</dd>
-        @foreach ($confirmation['target']['fields'] as $field => $value)
+        @foreach ($confirmation['target']['display'] as $field => $value)
             <dt>{{ $confirmation['fields'][$field] }}</dt>
             <dd>{{ $value }}</dd>
         @endforeach

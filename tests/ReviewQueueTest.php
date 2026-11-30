@@ -96,7 +96,7 @@ final class ReviewQueueTest extends TestCase
 
         $this->actingAs($this->operator('operator@review.test'))->getJson('/agentic-admin/catalog')
             ->assertOk()
-            ->assertJsonPath('components.table.inputs.rows.binding', 'query.records')
+            ->assertJsonPath('components.table.inputs.rows.accepts', 'records')
             ->assertJsonPath('components.table.interactions.0', 'select-record')
             ->assertJsonPath('components.stack.childSlots.0', 'children')
             ->assertJsonPath('queries.review-queue.filters.status.options.open', 'Open')
@@ -192,17 +192,17 @@ final class ReviewQueueTest extends TestCase
         $this->review($another, 'Invisible review');
 
         $catalog = $this->app->make(Catalog::class);
-        $catalog->registerBinding('host.summaryTitle', fn (array $data): string => count($data['query.records']).' visible review');
-        $catalog->registerComponent('host-summary', new Component('agentic-admin::components.detail', [
-            'title' => ['type' => 'string', 'binding' => 'host.summaryTitle'],
-            'record' => ['type' => 'record', 'required' => true, 'binding' => 'context.selectedRecord'],
+        $catalog->registerBinding('host.summary', 'metrics', 'Count of visible reviews on this page.', static fn (array $data): array => [
+            ['label' => 'Visible reviews', 'value' => count($data['query.records']).' visible review'],
+        ]);
+        $catalog->registerComponent('host-summary', new Component('agentic-admin::components.stats', [
+            'metrics' => ['accepts' => 'metrics', 'required' => true, 'description' => 'Review summary.'],
         ]));
         $this->useAgent(array_replace($this->definition(), [
             'components' => [
                 ['type' => 'stack', 'children' => [
                     ['type' => 'host-summary', 'props' => [
-                        'title' => ['bind' => 'host.summaryTitle'],
-                        'record' => ['bind' => 'context.selectedRecord'],
+                        'metrics' => ['bind' => 'host.summary'],
                     ]],
                 ]],
             ],

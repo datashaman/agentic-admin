@@ -7,6 +7,7 @@ namespace Datashaman\AgenticAdmin;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 final class Catalog
 {
@@ -24,21 +25,15 @@ final class Catalog
     /** @var array<string, Component> */
     private array $components;
 
-    /** @var array<string, Closure(array, Authenticatable): mixed> */
-    private array $bindings = [];
+    /** @var array<string, Binding> */
+    private array $bindings;
 
     public function __construct()
     {
-        $this->components = [
-            'stack' => new Component('agentic-admin::components.stack', acceptsChildren: true),
-            'table' => new Component('agentic-admin::components.table', [
-                'title' => ['type' => 'string'],
-                'rows' => ['type' => 'records', 'required' => true, 'binding' => 'query.records'],
-            ], interactions: ['select-record']),
-            'detail' => new Component('agentic-admin::components.detail', [
-                'title' => ['type' => 'string'],
-                'record' => ['type' => 'record', 'required' => true, 'binding' => 'context.selectedRecord'],
-            ]),
+        $this->components = ComponentLibrary::components();
+        $this->bindings = [
+            'query.records' => new Binding('records', 'Authorized records on the current Query page.', static fn (array $data): array => $data['query.records'], []),
+            'context.selectedRecord' => new Binding('record', 'The selected authorized record, when present.', static fn (array $data): ?array => $data['context.selectedRecord'], ['context.selectedRecord']),
         ];
     }
 
@@ -69,21 +64,40 @@ final class Catalog
     }
 
     /** @param  Closure(array, Authenticatable): mixed  $resolve */
-    public function registerBinding(string $name, Closure $resolve): void
+    public function registerBinding(string $name, string $shape, string $description, Closure $resolve, array $dependsOn = []): void
     {
-        $this->bindings[$name] = $resolve;
+        if (in_array($name, self::BASE_BINDINGS, true)) {
+            throw new InvalidArgumentException('Built-in Bindings cannot be replaced.');
+        }
+
+        if (!in_array($shape, Binding::SHAPES, true) || !array_is_list($dependsOn)
+            || array_filter($dependsOn, static fn (mixed $source): bool => !in_array($source, self::BASE_BINDINGS, true)) !== []) {
+            throw new InvalidArgumentException('Choose a supported Binding shape and built-in data dependencies.');
+        }
+
+        $this->bindings[$name] = new Binding($shape, $description, $resolve, $dependsOn);
+    }
+
+    public function binding(string $name): ?Binding
+    {
+        return $this->bindings[$name] ?? null;
     }
 
     public function hasBinding(string $name): bool
     {
-        return in_array($name, self::BASE_BINDINGS, true) || isset($this->bindings[$name]);
+        return isset($this->bindings[$name]);
     }
 
     public function resolveBinding(string $name, array $data, Authenticatable $operator): mixed
     {
-        return array_key_exists($name, $data)
-            ? $data[$name]
-            : ($this->bindings[$name])($data, $operator);
+        $binding = $this->bindings[$name];
+        $value = ($binding->resolve)($data, $operator);
+
+        if (!$binding->accepts($value, $data['query.records'])) {
+            throw ValidationException::withMessages(['definition.components' => "The {$name} Binding did not return {$binding->shape} for this View."]);
+        }
+
+        return $value;
     }
 
     public function resource(string $name): Resource
@@ -121,15 +135,25 @@ final class Catalog
         }
 
         return [
+            'grammar' => ViewGrammar::describe(),
+            'resources' => array_map(fn (Resource $resource) => [
+                'fields' => $resource->describeFields(),
+            ], $this->resources),
             'queries' => $queries,
             'actions' => array_map(fn (Action $action) => [
                 'label' => $action->label,
                 'resource' => $action->resource,
                 'arguments' => array_keys($action->rules),
             ], $this->actions),
+            'bindings' => array_map(fn (Binding $binding) => [
+                'shape' => $binding->shape,
+                'description' => $binding->description,
+                'dependsOn' => $binding->dependsOn,
+            ], $this->bindings),
             'components' => array_map(fn (Component $component) => [
                 'inputs' => $component->inputs,
                 'childSlots' => $component->acceptsChildren ? ['children'] : [],
+                'maxChildren' => $component->acceptsChildren ? min(ViewGrammar::MAX_CHILDREN, $component->maxChildren) : 0,
                 'interactions' => $component->action === null
                     ? $component->interactions
                     : [...$component->interactions, 'request-action'],

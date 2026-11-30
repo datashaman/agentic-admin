@@ -103,7 +103,7 @@ final class ReviewQueueServiceProvider extends ServiceProvider
 
         $catalog->registerComponent('close-review', new Component(
             'review-queue::close-review',
-            ['record' => ['type' => 'record', 'required' => true, 'binding' => 'context.selectedRecord']],
+            ['record' => ['accepts' => 'record', 'required' => true, 'description' => 'The review to close. Bind the selected record.']],
             action: 'close-review',
         ));
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'review-queue');
@@ -133,7 +133,11 @@ final class ReviewQueueServiceProvider extends ServiceProvider
     {
         foreach ($nodes as $node) {
             foreach ($node['props'] ?? [] as $name => $value) {
-                if (!is_array($value) && ($name !== 'title' || !in_array($value, ['Review queue', 'Record detail'], true))) {
+                if (is_array($value) && array_keys($value) === ['bind'] && is_string($value['bind'])) {
+                    continue;
+                }
+
+                if ($name !== 'title' || !in_array($value, ['Review queue', 'Record detail'], true)) {
                     return false;
                 }
             }
