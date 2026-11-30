@@ -1,4 +1,5 @@
 @php($definitionJson = json_encode($workspace['definition'], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION))
+@php($workspaceAction = route('agentic-admin.index'))
 @isset($workspace['viewTask'])
     @isset($savedViewNameError)
         <p class="notice" role="alert">{{ $savedViewNameError }}</p>
@@ -16,7 +17,7 @@
         <button type="submit" class="secondary">Save View</button>
     </form>
 @endisset
-<form method="post" action="{{ route('agentic-admin.index') }}">
+<form method="post" action="{{ $workspaceAction }}">
     @csrf
     <input type="hidden" name="definition" value="{{ $definitionJson }}">
     @isset($viewNoteContext)

@@ -1,4 +1,4 @@
-<section class="panel">
+<section class="panel" id="{{ $componentId }}" tabindex="-1">
     @include('agentic-admin::components.heading-text', ['title' => $props['title'] ?? 'Records'])
     @if ($props['rows'] === [])
         <p class="muted">No records match these filters.</p>

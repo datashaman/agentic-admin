@@ -21,6 +21,7 @@ final readonly class Binding
         public string $description,
         public Closure $resolve,
         public array $dependsOn,
+        public string $label = 'Data',
     ) {}
 
     public function accepts(mixed $value, array $rows): bool

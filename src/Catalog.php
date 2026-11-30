@@ -6,12 +6,15 @@ namespace Datashaman\AgenticAdmin;
 
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 final class Catalog
 {
     private const BASE_BINDINGS = ['query.records', 'context.selectedRecord'];
+
+    private const DATA_SOURCES = [...self::BASE_BINDINGS, 'query.matching'];
 
     /** @var array<string, Resource> */
     private array $resources = [];
@@ -32,8 +35,8 @@ final class Catalog
     {
         $this->components = ComponentLibrary::components();
         $this->bindings = [
-            'query.records' => new Binding('records', 'Authorized records on the current Query page.', static fn (array $data): array => $data['query.records'], []),
-            'context.selectedRecord' => new Binding('record', 'The selected authorized record, when present.', static fn (array $data): ?array => $data['context.selectedRecord'], ['context.selectedRecord']),
+            'query.records' => new Binding('records', 'Authorized records on the current Query page.', static fn (array $data): array => $data['query.records'], [], 'Query records'),
+            'context.selectedRecord' => new Binding('record', 'The selected authorized record, when present.', static fn (array $data): ?array => $data['context.selectedRecord'], ['context.selectedRecord'], 'Selected record'),
         ];
     }
 
@@ -64,18 +67,27 @@ final class Catalog
     }
 
     /** @param  Closure(array, Authenticatable): mixed  $resolve */
-    public function registerBinding(string $name, string $shape, string $description, Closure $resolve, array $dependsOn = []): void
+    public function registerBinding(
+        string $name,
+        string $shape,
+        string $description,
+        Closure $resolve,
+        array $dependsOn = [],
+        ?string $label = null,
+    ): void
     {
         if (in_array($name, self::BASE_BINDINGS, true)) {
             throw new InvalidArgumentException('Built-in Bindings cannot be replaced.');
         }
 
         if (!in_array($shape, Binding::SHAPES, true) || !array_is_list($dependsOn)
-            || array_filter($dependsOn, static fn (mixed $source): bool => !in_array($source, self::BASE_BINDINGS, true)) !== []) {
+            || array_filter($dependsOn, static fn (mixed $source): bool => !in_array($source, self::DATA_SOURCES, true)) !== []) {
             throw new InvalidArgumentException('Choose a supported Binding shape and built-in data dependencies.');
         }
 
-        $this->bindings[$name] = new Binding($shape, $description, $resolve, $dependsOn);
+        $label = trim($label ?? '');
+        $label = $label !== '' ? $label : (Str::headline(Str::afterLast($name, '.')) ?: 'Data');
+        $this->bindings[$name] = new Binding($shape, $description, $resolve, $dependsOn, $label);
     }
 
     public function binding(string $name): ?Binding
@@ -91,6 +103,12 @@ final class Catalog
     public function resolveBinding(string $name, array $data, Authenticatable $operator): mixed
     {
         $binding = $this->bindings[$name];
+        if (in_array('query.matching', $binding->dependsOn, true)) {
+            $data['query.matching'] = clone $data['query.matching'];
+        } else {
+            unset($data['query.matching']);
+        }
+
         $value = ($binding->resolve)($data, $operator);
 
         if (!$binding->accepts($value, $data['query.records'])) {
@@ -147,6 +165,7 @@ final class Catalog
             ], $this->actions),
             'bindings' => array_map(fn (Binding $binding) => [
                 'shape' => $binding->shape,
+                'label' => $binding->label,
                 'description' => $binding->description,
                 'dependsOn' => $binding->dependsOn,
             ], $this->bindings),
