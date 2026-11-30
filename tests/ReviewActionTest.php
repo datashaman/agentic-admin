@@ -405,11 +405,13 @@ final class ReviewActionTest extends TestCase
         $detail = $literalDefinition['components'][1];
         $detail['props']['title'] = $literal;
         $literalDefinition['components'][2]['children'][] = $detail;
+        $fieldListDefinition = $this->definition();
+        $fieldListDefinition['components'][1]['props']['fields'] = ['internal_note'];
         $filterDefinition = $this->definition();
         $filterDefinition['query'] = 'reference-queue';
         $filterDefinition['inputs']['reference'] = $filter;
         $restrictedViews = [];
-        foreach ([[$literalDefinition, $literal], [$filterDefinition, $filter]] as [$definition, $restricted]) {
+        foreach ([[$literalDefinition, $literal], [$fieldListDefinition, 'internal_note'], [$filterDefinition, $filter]] as [$definition, $restricted]) {
             $this->useView($definition);
             $task = $definition['query'].' for '.$restricted;
             $review = $this->review($owner);
@@ -424,7 +426,9 @@ final class ReviewActionTest extends TestCase
 
         $this->app->make(SavedViews::class)->authorizeDisclosureUsing(
             static fn (Operator $operator, array $view, array $definition): bool => $operator->supervisor
-                || (!isset($definition['inputs']['reference']) && !isset($definition['components'][2]['children'][1]['props']['title'])),
+                || (!isset($definition['inputs']['reference'])
+                    && !isset($definition['components'][2]['children'][1]['props']['title'])
+                    && !isset($definition['components'][1]['props']['fields'])),
         );
         foreach ($restrictedViews as $share => $restricted) {
             $link = $this->formValue($this->actingAs($owner)->post($share)->assertOk(), 'shared_url');

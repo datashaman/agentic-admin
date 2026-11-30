@@ -1,4 +1,4 @@
-@if (($props['record']['fields']['status'] ?? null) === 'open')
+@if (($props['record']['fields']['status'] ?? null) === 'open' && $props['record']['key'] === $workspace['selected'])
     <section class="panel controls" aria-label="Close review">
         <div class="control">
             <label for="resolution-{{ $componentPath }}">Resolution</label>
