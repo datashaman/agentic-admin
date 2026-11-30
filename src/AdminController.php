@@ -15,6 +15,8 @@ use stdClass;
 
 final class AdminController
 {
+    public function __construct(private readonly ViewNotes $viewNotes) {}
+
     public function index(Request $request, SavedViews $savedViews): View
     {
         return view('agentic-admin::admin', [
@@ -83,6 +85,7 @@ final class AdminController
         $input = $request->validate([
             'definition' => 'required|json|max:32768',
             'view_task' => 'required|string|max:2048',
+            'view_note_context' => 'sometimes|required|string',
         ]);
         $definition = json_decode($input['definition'], true, 32);
         if (!is_array($definition)) {
@@ -107,7 +110,8 @@ final class AdminController
             return response()->view('agentic-admin::admin', [
                 'workspace' => $data,
                 'savedViewNameError' => $nameError,
-            ], 422);
+                'viewNoteOrigin' => $this->viewNotes->origin($operator, $input['view_note_context'] ?? null),
+            ], 422)->header('Cache-Control', 'no-store, private');
         }
 
         return redirect()->route('agentic-admin.saved-views.open', ['savedView' => $id])
@@ -132,6 +136,7 @@ final class AdminController
                 'fresh_view' => 'sometimes|in:1',
             ]);
             $task = $input['task'];
+            $noteOrigin = ['task' => $task];
             $taskKey = $savedViews->taskKey($task);
 
             if (!isset($input['fresh_view'])) {
@@ -159,18 +164,23 @@ final class AdminController
             $definition = $agent->compose($task, $available);
 
             if (array_key_exists('unsupported_task', $definition)) {
-                return $this->unsupportedTask($available, $definition);
+                return $this->unsupportedTask($available, $task, $definition);
             }
 
             if (array_key_exists('missing_capability', $definition)) {
                 if (!$proposals->record($definition['missing_capability'], $available)) {
-                    return $this->unsupportedTask($available);
+                    return $this->unsupportedTask($available, $task);
                 }
 
                 return response()->view('agentic-admin::admin', [
                     'workspace' => null,
                     'proposalRecorded' => true,
-                ]);
+                    'viewNoteOrigin' => $noteOrigin,
+                    'viewNoteOutcome' => [
+                        'status' => 'missing_capability',
+                        'capability' => $definition['missing_capability'],
+                    ],
+                ])->header('Cache-Control', 'no-store, private');
             }
 
             $viewTask = $savedViews->taskToken($operator, $taskKey);
@@ -186,9 +196,11 @@ final class AdminController
                 'go_to_page' => 'sometimes|integer|min:1|max:10000',
                 'apply_filters' => 'sometimes|in:1',
                 'view_task' => 'sometimes|required|string|max:2048',
+                'view_note_context' => 'sometimes|required|string',
             ]);
 
             $viewTask = $input['view_task'] ?? null;
+            $noteOrigin = $this->viewNotes->origin($operator, $input['view_note_context'] ?? null);
             $definition = json_decode($input['definition'], true, 32);
 
             if (!is_array($definition)) {
@@ -210,7 +222,10 @@ final class AdminController
         $data = $workspace->resolve($definition, $operator, $selection, $page);
         $data['viewTask'] = $viewTask;
 
-        return response()->view('agentic-admin::admin', ['workspace' => $data], $data['selectionUnavailable'] ? 404 : 200);
+        return response()->view('agentic-admin::admin', [
+            'workspace' => $data,
+            'viewNoteOrigin' => $noteOrigin,
+        ], $data['selectionUnavailable'] ? 404 : 200)->header('Cache-Control', 'no-store, private');
     }
 
     private function renderSavedView(
@@ -238,6 +253,7 @@ final class AdminController
         return response()->view('agentic-admin::admin', [
             'workspace' => $data,
             'savedViewName' => $saved->name,
+            'viewNoteOrigin' => ['task' => $task, 'saved_view_name' => $saved->name],
             'savedViewNotice' => $request->session()->get('savedViewNotice'),
             'savedViewShare' => $savedViews->allowsDisclosure('share-saved-view', $operator, $saved, $data['definition'])
                 ? route('agentic-admin.saved-views.share', $saved->id)
@@ -245,18 +261,26 @@ final class AdminController
         ])->header('Cache-Control', 'no-store, private');
     }
 
-    private function unsupportedTask(array $catalog, array $outcome = []): Response
+    private function unsupportedTask(array $catalog, string $task, array $outcome = []): Response
     {
         $reason = $outcome['unsupported_task'] ?? null;
         $reason = is_string($reason) ? trim($reason) : '';
         $query = $outcome['alternative_query'] ?? null;
+        $reason = $reason !== '' && mb_strlen($reason) <= 240
+            ? $reason
+            : 'This admin can’t complete the requested task with its current capabilities.';
+        $alternative = is_string($query) ? ($catalog['queries'][$query]['label'] ?? null) : null;
 
         return response()->view('agentic-admin::admin', [
             'workspace' => null,
-            'unsupportedTaskReason' => $reason !== '' && mb_strlen($reason) <= 240
-                ? $reason
-                : 'This admin can’t complete the requested task with its current capabilities.',
-            'alternativeQueryLabel' => is_string($query) ? ($catalog['queries'][$query]['label'] ?? null) : null,
-        ], 422);
+            'unsupportedTaskReason' => $reason,
+            'alternativeQueryLabel' => $alternative,
+            'viewNoteOrigin' => ['task' => $task],
+            'viewNoteOutcome' => [
+                'status' => 'unsupported_task',
+                'reason' => $reason,
+                'alternative_query_label' => $alternative,
+            ],
+        ], 422)->header('Cache-Control', 'no-store, private');
     }
 }

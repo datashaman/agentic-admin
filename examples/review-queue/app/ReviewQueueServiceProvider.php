@@ -52,6 +52,9 @@ final class ReviewQueueServiceProvider extends ServiceProvider
         Gate::define('review-capability-proposals', static fn (Authenticatable $user): bool =>
             $user instanceof Operator && $user->can_review_capability_proposals
         );
+        Gate::define('review-view-notes', static fn (Authenticatable $user): bool =>
+            $user instanceof Operator && $user->supervisor
+        );
         Gate::define('share-saved-view', static fn (Operator $operator): bool => $operator->supervisor === true);
         Gate::define('open-shared-saved-view', static fn (Operator $operator): bool => $operator->team === 'Operations');
         $savedViews->authorizeDisclosureUsing(static fn (Operator $operator, array $view, array $definition): bool =>

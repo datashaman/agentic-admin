@@ -7,6 +7,9 @@
         @csrf
         <input type="hidden" name="definition" value="{{ $definitionJson }}">
         <input type="hidden" name="view_task" value="{{ $workspace['viewTask'] }}">
+        @isset($viewNoteContext)
+            <input type="hidden" name="view_note_context" value="{{ $viewNoteContext }}">
+        @endisset
         <label for="save-current-view-name">View name
             <input id="save-current-view-name" name="name" required maxlength="120">
         </label>
@@ -16,6 +19,9 @@
 <form method="post" action="{{ route('agentic-admin.index') }}">
     @csrf
     <input type="hidden" name="definition" value="{{ $definitionJson }}">
+    @isset($viewNoteContext)
+        <input type="hidden" name="view_note_context" value="{{ $viewNoteContext }}">
+    @endisset
     @isset($workspace['viewTask'])
         <input type="hidden" name="view_task" value="{{ $workspace['viewTask'] }}">
     @endisset

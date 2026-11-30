@@ -28,7 +28,7 @@
         h2 { margin: 0 0 1rem; font-size: 1.5rem; }
         form { margin: 0 0 1.5rem; }
         label { display: grid; gap: .25rem; font-size: .875rem; font-weight: 650; }
-        input, select, button {
+        input, select, textarea, button {
             min-height: 2.75rem;
             max-width: 100%;
             padding: .5rem .75rem;
@@ -45,6 +45,9 @@
         :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
         .task { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; max-width: 56rem; }
         .task label { grid-column: 1 / -1; }
+        .view-note { max-width: 56rem; margin-top: 1.5rem; }
+        .view-note textarea { width: 100%; resize: vertical; margin: .25rem 0 .5rem; }
+        .note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
         .secondary { color: var(--ink); background: var(--paper); border-color: var(--line); }
         .controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: 0 0 1rem; }
         .control { display: grid; gap: .25rem; }
@@ -76,10 +79,14 @@
         @hasSection('content')
             @yield('content')
         @else
+        @inject('viewNotes', 'Datashaman\AgenticAdmin\ViewNotes')
         <p><a href="{{ route('agentic-admin.saved-views.index') }}">My Saved Views</a></p>
         @can('review-capability-proposals')
             <p><a href="{{ route('agentic-admin.capability-proposals') }}">Capability Proposals</a></p>
         @endcan
+        @if ($viewNotes->canReview())
+            <p><a href="{{ route('agentic-admin.view-notes.index') }}">View Notes</a></p>
+        @endif
         @isset($proposalRecorded)
             <p role="status">Capability Proposal recorded for developer review.</p>
         @endisset
@@ -106,6 +113,9 @@
         @isset($savedViewNotice)
             <p role="status">{{ $savedViewNotice }}</p>
         @endisset
+        @if (session()->has('viewNoteNotice'))
+            <p role="status">{{ session('viewNoteNotice') }}</p>
+        @endif
         @isset($savedViewName)
             <h2>{{ $savedViewName }}</h2>
         @endisset
@@ -134,9 +144,21 @@
                 <button type="submit">Ask agent</button>
             </form>
         @endisset
+        @if ($workspace !== null || isset($viewNoteOutcome))
+            @php($viewNoteContext = $viewNotes->snapshot(request()->user(), $viewNoteOrigin ?? ['saved_view_name' => $savedViewName ?? null], $workspace, $viewNoteOutcome ?? null))
+        @endif
         @if ($workspace !== null)
             @include('agentic-admin::workspace')
         @endif
+        @isset($viewNoteContext)
+            <form class="view-note" method="post" action="{{ route('agentic-admin.view-notes.store') }}">
+                @csrf
+                <input type="hidden" name="view_note_context" value="{{ $viewNoteContext }}">
+                <label for="view-note">Leave a note about this result</label>
+                <textarea id="view-note" name="note" rows="3" required maxlength="4000"></textarea>
+                <button type="submit" class="secondary">Save note</button>
+            </form>
+        @endisset
         @endif
     </main>
 </body>
