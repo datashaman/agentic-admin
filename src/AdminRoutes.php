@@ -26,6 +26,8 @@ final class AdminRoutes
             Route::post('/actions/{invocation}/confirm', [ActionController::class, 'confirm'])
                 ->whereUuid('invocation')->middleware('signed')->name('actions.confirm');
             Route::get('/catalog', [AdminController::class, 'catalog'])->name('catalog');
+            Route::post('/view-notes', [ViewNoteController::class, 'store'])->name('view-notes.store');
+            Route::get('/view-notes', [ViewNoteController::class, 'index'])->name('view-notes.index');
             Route::middleware('can:review-capability-proposals')->group(function (): void {
                 Route::get('/capability-proposals', [AdminController::class, 'proposals'])->name('capability-proposals');
                 Route::post('/capability-proposals/{proposal}/dismiss', [AdminController::class, 'dismissProposal'])

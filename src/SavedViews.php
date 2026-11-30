@@ -32,6 +32,15 @@ final class SavedViews
         $this->identifyOperator = $identify;
     }
 
+    public function operatorKey(Authenticatable $operator): string
+    {
+        $identity = $this->identifyOperator === null
+            ? $operator::class.':'.$operator->getAuthIdentifier()
+            : ($this->identifyOperator)($operator);
+
+        return hash('sha256', $identity);
+    }
+
     /** @param  Closure(Authenticatable, array{id: string, owner: string, name: string}, array): bool  $authorize */
     public function authorizeDisclosureUsing(Closure $authorize): void
     {
@@ -213,14 +222,5 @@ final class SavedViews
         abort_unless($data['operator'] === $this->operatorKey($operator), 404);
 
         return $data;
-    }
-
-    private function operatorKey(Authenticatable $operator): string
-    {
-        $identity = $this->identifyOperator === null
-            ? $operator::class.':'.$operator->getAuthIdentifier()
-            : ($this->identifyOperator)($operator);
-
-        return hash('sha256', $identity);
     }
 }
