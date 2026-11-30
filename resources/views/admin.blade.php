@@ -47,6 +47,7 @@
         .task label { grid-column: 1 / -1; }
         .view-note { max-width: 56rem; margin-top: 1.5rem; }
         .view-note textarea { width: 100%; resize: vertical; margin: .25rem 0 .5rem; }
+        .view-note [role="status"] { margin: .5rem 0 0; }
         .note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
         .secondary { color: var(--ink); background: var(--paper); border-color: var(--line); }
         .controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: 0 0 1rem; }
@@ -151,13 +152,7 @@
             @include('agentic-admin::workspace')
         @endif
         @isset($viewNoteContext)
-            <form class="view-note" method="post" action="{{ route('agentic-admin.view-notes.store') }}">
-                @csrf
-                <input type="hidden" name="view_note_context" value="{{ $viewNoteContext }}">
-                <label for="view-note">Leave a note about this result</label>
-                <textarea id="view-note" name="note" rows="3" required maxlength="4000"></textarea>
-                <button type="submit" class="secondary">Save note</button>
-            </form>
+            @include('agentic-admin::view-note-form')
         @endisset
         @endif
     </main>

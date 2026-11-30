@@ -74,8 +74,8 @@ final class ViewNoteTest extends TestCase
             'note' => $note,
             'task' => 'Client-supplied replacement',
             'definition' => 'Client-supplied replacement',
-        ])->assertStatus(303)->assertRedirect('/agentic-admin');
-        $this->get('/agentic-admin')->assertSee('View Note saved.')->assertDontSee($note);
+        ], ['Accept' => 'application/json'])->assertCreated()->assertExactJson(['message' => 'View Note saved.']);
+        $this->get('/agentic-admin')->assertDontSee('View Note saved.')->assertDontSee($note);
         $this->getJson('/agentic-admin/catalog')->assertExactJson($catalog);
 
         $row = DB::table('agentic_admin_view_notes')->sole();
@@ -124,7 +124,8 @@ final class ViewNoteTest extends TestCase
         $this->post('/agentic-admin/view-notes', [
             'view_note_context' => $this->hidden($unsupported, 'view_note_context'),
             'note' => 'Explain how to export.',
-        ])->assertStatus(303);
+        ])->assertStatus(303)->assertRedirect('/agentic-admin');
+        $this->get('/agentic-admin')->assertSee('View Note saved.');
         $proposal = $this->post('/agentic-admin', ['task' => 'Count reviews by status'])
             ->assertOk()->assertSee('Leave a note about this result');
         $this->post('/agentic-admin/view-notes', [
